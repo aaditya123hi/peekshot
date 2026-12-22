@@ -1,85 +1,113 @@
+# PeekShot
 
+A browser AR shooter where **your camera is the game screen**. Fight drone waves alone, or duel a friend in a real-time 1v1 room. In a duel, your friend is the target: the game tracks their body through the camera, and a hit on the head or torso takes health off their bar.
 
-PeekShot
+**Play now: https://peekshot.onrender.com**
 
-Browser-based AR shooter where your phone camera is the game screen. Move your phone around your room to aim with motion tracking, battle incoming drone waves in Solo Drone Mode, or challenge a friend in real-time 1v1 rooms.
+> The live site runs on a free Render plan, so it sleeps when nobody is using it. The first load can take 30-60 seconds. After that it is fast.
 
-Play Live
+<!-- Add screenshots here once you have them, for example:
+![Solo drone mode](docs/drones.png)
+![1v1 match](docs/match.png)
+-->
 
-Live Game Link: https://peekshot.onrender.com
+## Game modes
 
-Gameplay Demo
+### Solo: Drones
+Drones fly in around you in waves. Shoot them before they reach you.
+- Every 5th wave is a boss wave (boss with 600 HP that fires orbs you can shoot down)
+- Ammo pickups appear in the world, because the magazine holds only 12 shots
+- Red edge markers on the screen show where off-screen drones are
+- On a phone, you aim by moving the phone (motion tracking). Tap **Calibrate** to re-center
 
-Screenshots
+### Multiplayer: 1v1 rooms
+1. Player A taps **Create Room** and gets a 4-letter code (letters only, for example `RGPV`)
+2. Player B taps **Join Room** and types the code
+3. Both tap **Ready**, then a 3-2-1 countdown starts
+4. The match lasts **120 seconds**. Each player starts with 100 HP
 
-Target Lock & Motion Aim
+| Hit | Damage |
+| --- | --- |
+| Body (torso) | 25 |
+| Headshot | 50 |
 
-Combat & Hit Feedback
+- Reduce the other player to 0 HP to win right away
+- If the timer runs out, the player with more HP wins. Equal HP is a draw
+- If a player leaves mid-match, the other player wins
+- After a match, both players must press **Rematch** to play again
 
+The result screen shows hits, headshots, shots fired and accuracy.
 
+## Controls
 
+| | Phone | Laptop (test mode) |
+| --- | --- | --- |
+| Aim | Move the phone, crosshair is fixed in the center | Move the mouse |
+| Fire | **FIRE** button | Click |
+| Reload | **RELOAD** button | **RELOAD** button |
 
-Features
+On a laptop, use Chrome and allow camera access. If you have more than one camera, pick one from the camera dropdown.
 
-Camera AR + Motion Aim (MOTION ON): Real-time camera feed with gyro/motion tracking and a one-tap Calibrate button.
+## How it works
 
-Solo Drone Mode: Fight escalating waves (WAVE 1, WAVE 2, WAVE 3, ...) with directional red edge indicators showing off-screen drones.
+- **Body tracking:** [MediaPipe Pose Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker) runs in the browser on the camera feed. The head and torso are built from the nose and shoulder points. If the hips are out of frame, the torso is estimated below the shoulders, so body hits still count at a desk.
+- **Aiming:** the crosshair position is mapped onto the video frame, and a hit is checked against the head area (an ellipse around the nose) and the torso shape.
+- **Drones and gun:** drawn with [Three.js](https://threejs.org/) on top of the camera. Drones are hit-tested with raycasting.
+- **Multiplayer:** the Node server (Express + Socket.IO) owns the room, the clock, the HP and the scores. It rate-limits hits to 4 per second per player.
 
-1v1 Rooms: Real-time WebSocket multiplayer duels.
+## Run locally
 
-Tactical HUD & Combat: 12/12 ammo cell with reload, 100 HP bar, live score/kill counter, hit/miss feedback, 25 damage popups, and explosion effects.
+You need Node.js 18 or newer.
 
-Controls (Phone)
-
-Move Phone: Look around and aim using motion tracking
-
-Calibrate: Re-center your aim anytime from the top-right button
-
-FIRE: Shoot drones or your opponent
-
-RELOAD: Refill your 12-round ammo cell
-
-Run Locally
-
-Install Node.js 18 or newer, then:
-
+```bash
 git clone https://github.com/aaditya123hi/peekshot.git
 cd peekshot
 npm install
 npm start
+```
 
 Open http://localhost:3000 in Chrome and allow camera access.
 
-Test
+To test multiplayer on one computer, open the game in two windows (one normal, one incognito), create a room in the first and join with the code in the second.
 
+## Tests
+
+```bash
 npm test
+```
 
-Deploy (Phone Play)
+14 tests (Node's built-in test runner plus `socket.io-client`) start a real server and check rooms, joining, ready and countdown, damage, the hit rate limit, results, rematch and disconnects.
 
-The camera requires HTTPS on a phone. Deploy to a host with WebSocket support (such as Render):
+## Deploy
 
-Setting
+Phone cameras only work over **HTTPS**, so deploy to a host that supports WebSockets, such as Render.
 
-Value
+| Setting | Value |
+| --- | --- |
+| Runtime | Node |
+| Build command | `npm install` |
+| Start command | `npm start` |
+| Health check path | `/health` |
 
-Build Command
+## Project structure
 
-npm install
+```
+index.html                   the whole game client (UI, camera, pose tracking, 3D, multiplayer client)
+server.js                    Express + Socket.IO server (rooms, clock, HP, results)
+tests/multiplayer.test.js    server tests
+```
 
-Start Command
+## Tech stack
 
-npm start
+JavaScript, HTML/CSS, MediaPipe Tasks Vision, Three.js, Node.js, Express, Socket.IO
 
-Health Check Path
+## Known limitations
 
-/health
+- **Hits are reported by the shooter's own browser.** The server limits the rate and counts the score, but it cannot check that a hit was real, so a modified client can cheat. Play with friends, not for ranked play.
+- The tests cover the server only. The game page (`index.html`) is not covered by automated tests.
+- Rooms hold 2 players. Free-for-all with 3-4 players is a planned idea, not built yet.
+- The pose model and Three.js load from a CDN, so the game needs an internet connection.
 
-Play Safe
+## Play safe
 
-Play only in a well-lit, open space. Stay aware of your surroundings, and only aim at friends who agreed to play.
-
-Known Limitations
-
-Hits are decided by the shooter's own phone, so a modified client can cheat.
-
-Tests cover the server only, not the game page itself (index.html).
+Play in a well-lit, open space. Watch your surroundings while you move, and only aim at friends who agreed to play.

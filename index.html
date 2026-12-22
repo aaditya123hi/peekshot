@@ -1,0 +1,2785 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101217">
+  <title>AR Shooter</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: #101217;
+      color: #fff;
+      font-family: system-ui, sans-serif;
+    }
+
+    .camera-view {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+      background: #101217;
+    }
+
+    #camera,
+    #pose-overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    #camera {
+      object-fit: cover;
+    }
+
+    #pose-overlay {
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    .camera-view.show-lobby-pose #pose-overlay {
+      z-index: 11;
+    }
+
+    #world-view {
+      position: absolute;
+      z-index: 1;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    #gun-view {
+      position: absolute;
+      z-index: 2;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    .top-bar {
+      position: absolute;
+      z-index: 4;
+      top: max(16px, env(safe-area-inset-top));
+      left: 16px;
+      right: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    #status {
+      max-width: 70%;
+      padding: 8px 12px;
+      border-radius: 999px;
+      background: rgb(0 0 0 / 60%);
+      font-size: 13px;
+    }
+
+    button {
+      color: #fff;
+      font: inherit;
+      border: 0;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    #camera-select {
+      min-width: 0;
+      max-width: 45%;
+      min-height: 40px;
+      padding: 0 10px;
+      border-radius: 999px;
+      background: #171b22;
+      color: #fff;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    #calibrate {
+      min-height: 40px;
+      padding: 0 14px;
+      border: 1px solid rgb(255 255 255 / 55%);
+      border-radius: 999px;
+      background: rgb(0 0 0 / 68%);
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    #calibrate[hidden],
+    .drone-indicator[hidden] {
+      display: none;
+    }
+
+    #flip-camera {
+      min-width: 48px;
+      min-height: 48px;
+      border: 1px solid rgb(255 255 255 / 55%);
+      border-radius: 50%;
+      background: rgb(0 0 0 / 60%);
+      font-size: 22px;
+    }
+
+    .drone-indicator {
+      position: absolute;
+      z-index: 4;
+      width: 0;
+      height: 0;
+      border-top: 12px solid transparent;
+      border-bottom: 12px solid transparent;
+      border-left: 22px solid #ff3434;
+      filter: drop-shadow(0 0 6px rgb(255 52 52 / 90%));
+      pointer-events: none;
+    }
+
+    .crosshair {
+      position: absolute;
+      z-index: 3;
+      top: 50%;
+      left: 50%;
+      width: 42px;
+      height: 42px;
+      border: 2px solid #fff;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      transition: border-color 100ms ease, box-shadow 100ms ease;
+    }
+
+    .crosshair::before,
+    .crosshair::after {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      content: "";
+      background: currentColor;
+      color: #fff;
+      transform: translate(-50%, -50%);
+    }
+
+    .crosshair::before {
+      width: 2px;
+      height: 54px;
+    }
+
+    .crosshair::after {
+      width: 54px;
+      height: 2px;
+    }
+
+    .crosshair.on-target {
+      border-color: #ff3434;
+      box-shadow: 0 0 12px #ff3434;
+    }
+
+    .crosshair.on-target::before,
+    .crosshair.on-target::after {
+      background: #ff3434;
+    }
+
+    .bottom-bar {
+      position: absolute;
+      z-index: 4;
+      right: 16px;
+      bottom: max(22px, env(safe-area-inset-bottom));
+      left: 16px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+    }
+
+    .ammo-row {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    #ammo {
+      padding: 8px 12px;
+      border-radius: 999px;
+      background: rgb(0 0 0 / 65%);
+      font-size: 15px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      text-shadow: 0 1px 3px #000;
+    }
+
+    #reload {
+      position: relative;
+      isolation: isolate;
+      min-height: 42px;
+      padding: 0 16px;
+      overflow: hidden;
+      border: 1px solid rgb(255 255 255 / 70%);
+      border-radius: 999px;
+      background: rgb(0 0 0 / 70%);
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    #reload::before {
+      position: absolute;
+      z-index: -1;
+      inset: 0;
+      content: "";
+      background: #d58a17;
+      transform: scaleX(0);
+      transform-origin: left;
+    }
+
+    #reload.reloading::before {
+      animation: reload-fill 1.5s linear forwards;
+    }
+
+    #reload:disabled {
+      cursor: default;
+      opacity: 0.65;
+    }
+
+    @keyframes reload-fill {
+      to {
+        transform: scaleX(1);
+      }
+    }
+
+    #feedback {
+      position: fixed;
+      z-index: 4;
+      top: max(174px, calc(env(safe-area-inset-top) + 158px));
+      left: 50%;
+      min-height: 30px;
+      transform: translateX(-50%);
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-shadow: 0 2px 8px #000;
+      white-space: nowrap;
+    }
+
+    #fire {
+      width: 92px;
+      height: 92px;
+      border: 4px solid rgb(255 255 255 / 80%);
+      border-radius: 50%;
+      background: #d92332;
+      box-shadow: 0 4px 18px rgb(0 0 0 / 50%);
+      font-size: 21px;
+      font-weight: 900;
+    }
+
+    #fire:active {
+      transform: scale(0.94);
+    }
+
+    #fire:disabled {
+      background: #555;
+      cursor: default;
+      opacity: 0.75;
+    }
+
+    button:focus-visible {
+      outline: 3px solid #69d7ff;
+      outline-offset: 3px;
+    }
+
+    .match-hud {
+      position: absolute;
+      z-index: 4;
+      top: max(76px, calc(env(safe-area-inset-top) + 60px));
+      right: 16px;
+      left: 16px;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 8px 12px;
+      padding: 10px 12px;
+      border: 1px solid rgb(255 255 255 / 25%);
+      border-radius: 14px;
+      background: rgb(0 0 0 / 72%);
+      text-align: center;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .match-hud[hidden],
+    .game-overlay[hidden],
+    #countdown[hidden] {
+      display: none;
+    }
+
+    .score-title {
+      grid-column: 1 / -1;
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      opacity: 0.75;
+    }
+
+    .match-clock {
+      font-size: 19px;
+      font-variant-numeric: tabular-nums;
+    }
+    .color-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin: 0 3px; vertical-align: middle; }
+
+    .health-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+    }
+
+    .health-row:first-of-type {
+      grid-column: 1 / 2;
+    }
+
+    .health-row:last-of-type {
+      grid-column: 3 / 4;
+      justify-content: flex-end;
+    }
+
+    .health-track {
+      width: 48px;
+      height: 7px;
+      overflow: hidden;
+      border-radius: 9px;
+      background: rgb(255 255 255 / 25%);
+    }
+
+    .health-fill {
+      width: 100%;
+      height: 100%;
+      background: #49f2a4;
+      transition: width 180ms ease;
+    }
+
+    .health-fill.low {
+      background: #ff4545;
+    }
+
+    .game-overlay {
+      position: fixed;
+      z-index: 10;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgb(8 10 14 / 94%);
+    }
+
+    #lobby {
+      align-items: flex-end;
+      background: rgb(8 10 14 / 20%);
+    }
+
+    .camera-view.show-lobby-pose .top-bar {
+      z-index: 12;
+    }
+
+    .overlay-card {
+      width: min(100%, 440px);
+      padding: 24px;
+      border: 1px solid rgb(255 255 255 / 20%);
+      border-radius: 20px;
+      background: #171b22;
+      box-shadow: 0 16px 48px rgb(0 0 0 / 45%);
+      text-align: center;
+    }
+
+    .overlay-card h1 {
+      margin: 4px 0 8px;
+      font-size: 30px;
+    }
+
+    .overlay-card p {
+      color: #c5cbd4;
+      line-height: 1.5;
+    }
+
+    .player-ready-list {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin: 22px 0 12px;
+    }
+
+    .ready-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 10px;
+      border-radius: 14px;
+      background: #222833;
+    }
+
+    .ready-state {
+      min-height: 20px;
+      color: #aab2bd;
+      font-size: 13px;
+    }
+
+    .ready-state.ready {
+      color: #49f2a4;
+    }
+
+    .ready-button,
+    .solo-button,
+    #rematch {
+      min-height: 44px;
+      padding: 0 18px;
+      border-radius: 999px;
+      background: #237b58;
+      font-weight: 800;
+    }
+
+    .solo-button {
+      width: 100%;
+      margin-top: 6px;
+      background: #d94a38;
+    }
+
+    .ready-button:disabled {
+      cursor: default;
+      opacity: 0.65;
+    }
+
+    .room-entry,
+    .room-panel {
+      display: grid;
+      gap: 10px;
+      margin: 14px 0 8px;
+    }
+
+    .room-entry[hidden],
+    .room-panel[hidden] {
+      display: none;
+    }
+
+    .room-input {
+      width: 100%;
+      min-height: 42px;
+      padding: 0 14px;
+      border: 1px solid rgb(255 255 255 / 22%);
+      border-radius: 999px;
+      background: #10141a;
+      color: #fff;
+      font: inherit;
+      text-align: center;
+    }
+
+    .room-join-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+    }
+
+    #room-code-input {
+      text-transform: uppercase;
+      letter-spacing: 0.2em;
+      font-weight: 800;
+    }
+
+    .room-action-button {
+      min-height: 42px;
+      padding: 0 18px;
+      border-radius: 999px;
+      background: #2f6fde;
+      font-weight: 800;
+    }
+
+    .room-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 12px;
+      background: #222833;
+      font-size: 13px;
+    }
+
+    #room-code-display {
+      color: #49f2a4;
+      font-size: 18px;
+      font-weight: 900;
+      letter-spacing: 0.18em;
+    }
+
+    .leave-button {
+      min-height: 32px;
+      padding: 0 12px;
+      border: 1px solid rgb(255 255 255 / 30%);
+      border-radius: 999px;
+      background: transparent;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .lobby-message {
+      min-height: 18px;
+      margin: 2px 0;
+      color: #ff9c5a;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .countdown {
+      position: fixed;
+      z-index: 9;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background: rgb(0 0 0 / 75%);
+      font-size: clamp(72px, 22vw, 140px);
+      font-weight: 900;
+      text-shadow: 0 4px 24px #000;
+    }
+
+    .wave-banner {
+      position: fixed;
+      z-index: 6;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      pointer-events: none;
+      font-size: clamp(46px, 11vw, 92px);
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      color: #fff;
+      text-align: center;
+      text-shadow: 0 4px 24px #000, 0 0 18px rgb(0 0 0 / 80%);
+    }
+
+    .wave-banner.boss {
+      color: #ff4f4f;
+      text-shadow: 0 4px 24px #000, 0 0 28px rgb(255 40 40 / 75%);
+    }
+
+    .wave-banner[hidden],
+    .high-score-badge[hidden] {
+      display: none;
+    }
+
+    .high-score-badge {
+      display: inline-block;
+      margin: 4px 0 0;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: #ffcf33;
+      color: #171b22;
+      font-size: 12px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+    }
+
+    .result-stats {
+      display: grid;
+      gap: 8px;
+      margin: 22px 0;
+      text-align: left;
+    }
+
+    .result-stats div {
+      display: flex;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #222833;
+    }
+    /* ===== Phase 1: HUD effects ===== */
+    #damage-vignette {
+      position: absolute;
+      z-index: 3;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(ellipse at center, transparent 38%, rgb(210 0 20 / 75%) 100%);
+    }
+    #damage-vignette.hurt { animation: hurt 700ms ease-out; }
+    #damage-vignette.critical { opacity: 0.45; }
+    @keyframes hurt { 0%, 25% { opacity: 1; } }
+
+    .damage-number {
+      position: absolute;
+      z-index: 5;
+      pointer-events: none;
+      font-size: 34px;
+      font-weight: 900;
+      text-shadow: 0 2px 6px #000;
+      animation: damage-float 900ms ease-out forwards;
+    }
+    .damage-number.headshot { color: #ffcf33; font-size: 48px; }
+    @keyframes damage-float {
+      from { opacity: 1; transform: translate(-50%, -80%) scale(1.35); }
+      to { opacity: 0; transform: translate(-50%, -230%) scale(1); }
+    }
+
+    .hit-marker {
+      position: absolute;
+      z-index: 5;
+      width: 58px;
+      height: 58px;
+      pointer-events: none;
+      animation: hit-marker 320ms ease-out forwards;
+    }
+    @keyframes hit-marker {
+      from { opacity: 1; transform: translate(-50%, -50%) scale(1.3); }
+      to { opacity: 0; transform: translate(-50%, -50%) scale(0.85); }
+    }
+
+    #rotate-hint { display: none; }
+    @media (orientation: portrait) and (pointer: coarse) {
+      #rotate-hint {
+        display: block;
+        position: absolute;
+        z-index: 4;
+        left: 50%;
+        top: max(158px, calc(env(safe-area-inset-top) + 142px));
+        transform: translateX(-50%);
+        font-size: 12px;
+        white-space: nowrap;
+        opacity: 0.8;
+        pointer-events: none;
+      }
+    }
+
+    @media (orientation: landscape) and (max-height: 600px) {
+      .top-bar {
+        top: 8px;
+        left: max(12px, env(safe-area-inset-left));
+        right: max(12px, env(safe-area-inset-right));
+      }
+      #status { max-width: 30%; font-size: 11px; }
+      .match-hud {
+        top: 6px;
+        left: 50%;
+        right: auto;
+        width: min(330px, 42vw);
+        transform: translateX(-50%);
+        gap: 3px 8px;
+        padding: 6px 8px;
+        font-size: 11px;
+      }
+      .match-hud .score-title { display: none; }
+      .match-clock { font-size: 15px; }
+      .health-track { width: 34px; }
+      .bottom-bar {
+        left: max(16px, env(safe-area-inset-left));
+        right: max(20px, env(safe-area-inset-right));
+        bottom: max(14px, env(safe-area-inset-bottom));
+      }
+      #feedback { top: 82px; font-size: 19px; }
+      #fire { width: 84px; height: 84px; font-size: 19px; }
+      .game-overlay { padding: 8px; }
+      .overlay-card {
+        max-height: calc(100dvh - 16px);
+        overflow-y: auto;
+        padding: 12px 16px;
+      }
+      .overlay-card h1 { font-size: 22px; margin: 0; }
+      .overlay-card p { margin: 6px 0; font-size: 12px; }
+      .player-ready-list { margin: 8px 0; }
+      .ready-card { gap: 5px; padding: 8px; }
+      .solo-button { min-height: 40px; margin-top: 4px; }
+      .result-stats { margin: 10px 0; gap: 5px; }
+      .result-stats div { padding: 6px 10px; }
+      #lobby { align-items: center; justify-content: flex-end; }
+      #lobby .overlay-card { width: min(48%, 380px); }
+    }
+  </style>
+</head>
+<body>
+  <main class="camera-view show-lobby-pose">
+    <video id="camera" autoplay muted playsinline></video>
+    <canvas id="pose-overlay" aria-hidden="true"></canvas>
+    <canvas id="world-view" aria-hidden="true"></canvas>
+    <canvas id="gun-view" aria-hidden="true"></canvas>
+
+    <div class="top-bar">
+      <div id="status" role="status" aria-live="polite">Starting camera and pose detection…</div>
+      <select id="camera-select" aria-label="Choose camera" hidden></select>
+      <div class="top-actions">
+        <button id="calibrate" type="button" hidden>Calibrate</button>
+        <button id="flip-camera" type="button" aria-label="Flip camera" title="Flip camera">↻</button>
+      </div>
+    </div>
+
+    <div id="damage-vignette" aria-hidden="true"></div>
+    <div id="rotate-hint">Phone tedha karo (landscape) for best view</div>
+
+    <div id="crosshair" class="crosshair" aria-hidden="true"></div>
+    <div id="drone-indicator" class="drone-indicator" aria-hidden="true" hidden></div>
+
+    <div class="bottom-bar">
+      <div id="feedback" role="status" aria-live="polite"></div>
+      <div class="ammo-row">
+        <div id="ammo" aria-live="polite">AMMO 12 / 12</div>
+        <button id="reload" type="button">RELOAD</button>
+      </div>
+      <button id="fire" type="button">FIRE</button>
+    </div>
+
+    <section id="match-hud" class="match-hud" aria-label="Match score" hidden>
+      <div class="score-title">SCORE</div>
+      <div>YOU <i id="my-color-dot" class="color-dot"></i> <span id="player-score">0</span></div>
+      <div id="match-clock" class="match-clock">02:00</div>
+      <div><span id="rival-hud-name">RIVAL</span> <i id="rival-color-dot" class="color-dot"></i> <span id="rival-score">0</span> <small id="ping-display">-- ms</small></div>
+      <div class="health-row">
+        <span>HP <span id="player-hp-text">100</span></span>
+        <div class="health-track"><div id="player-health" class="health-fill"></div></div>
+      </div>
+      <div class="health-row">
+        <span>HP <span id="rival-hp-text">100</span></span>
+        <div class="health-track"><div id="rival-health" class="health-fill"></div></div>
+      </div>
+    </section>
+
+    <section id="lobby" class="game-overlay" aria-labelledby="lobby-title">
+      <div class="overlay-card">
+        <p>MULTIPLAYER ROOM</p>
+        <h1 id="lobby-title">PeekShot</h1>
+
+        <div id="room-entry" class="room-entry">
+          <input id="player-name" class="room-input" type="text" maxlength="16" placeholder="Your name" aria-label="Your name">
+          <button id="create-room" class="room-action-button" type="button">Create Room</button>
+          <div class="room-join-row">
+            <input id="room-code-input" class="room-input" type="text" maxlength="4" placeholder="CODE" aria-label="Room code">
+            <button id="join-room" class="room-action-button" type="button">Join Room</button>
+          </div>
+          <p id="lobby-message" class="lobby-message" role="alert"></p>
+        </div>
+
+        <div id="room-panel" class="room-panel" hidden>
+          <div class="room-header">
+            <span>ROOM <strong id="room-code-display">----</strong></span>
+            <button id="leave-room" class="leave-button" type="button">Leave</button>
+          </div>
+          <div class="player-ready-list">
+            <div class="ready-card">
+              <strong id="you-name">YOU</strong>
+              <span id="you-ready-state" class="ready-state">Not ready</span>
+              <button id="you-ready" class="ready-button" type="button">Ready</button>
+            </div>
+            <div class="ready-card">
+              <strong id="rival-name">Waiting…</strong>
+              <span id="rival-ready-state" class="ready-state">Not joined</span>
+            </div>
+          </div>
+          <p id="room-status-message" class="lobby-message" role="status"></p>
+        </div>
+
+        <button id="solo-drones" class="solo-button" type="button">Solo: Drones</button>
+        <p>Body hit: 25 HP · Headshot: 50 HP. Higher HP wins when time runs out.</p>
+      </div>
+    </section>
+
+    <div id="countdown" class="countdown" role="status" aria-live="assertive" hidden></div>
+    <div id="wave-banner" class="wave-banner" role="status" aria-live="polite" hidden></div>
+
+    <section id="result-screen" class="game-overlay" aria-labelledby="result-title" hidden>
+      <div class="overlay-card">
+        <p>MATCH OVER</p>
+        <h1 id="result-title">DRAW</h1>
+        <p id="new-high-score" class="high-score-badge" hidden>NEW HIGH SCORE</p>
+        <div class="result-stats">
+          <div><span>Accuracy</span><strong id="result-accuracy">0%</strong></div>
+          <div><span>Headshots</span><strong id="result-headshots">0</strong></div>
+          <div><span>Final score</span><strong id="result-score">0 - 0</strong></div>
+          <div><span>Final HP</span><strong id="result-hp">100 - 100</strong></div>
+        </div>
+        <button id="rematch" type="button">REMATCH</button>
+        <p id="rematch-status" class="lobby-message" role="status"></p>
+      </div>
+    </section>
+  </main>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module">
+    import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+    import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js";
+
+    const video = document.querySelector("#camera");
+    const cameraView = document.querySelector(".camera-view");
+    const canvas = document.querySelector("#pose-overlay");
+    const context = canvas.getContext("2d");
+    const gunCanvas = document.querySelector("#gun-view");
+    const worldCanvas = document.querySelector("#world-view");
+    const status = document.querySelector("#status");
+    const crosshair = document.querySelector("#crosshair");
+    const droneIndicator = document.querySelector("#drone-indicator");
+    const feedback = document.querySelector("#feedback");
+    const calibrateButton = document.querySelector("#calibrate");
+    const flipButton = document.querySelector("#flip-camera");
+    const fireButton = document.querySelector("#fire");
+    const reloadButton = document.querySelector("#reload");
+    const ammoDisplay = document.querySelector("#ammo");
+    const lobby = document.querySelector("#lobby");
+    const roomEntry = document.querySelector("#room-entry");
+    const roomPanel = document.querySelector("#room-panel");
+    const playerNameInput = document.querySelector("#player-name");
+    const createRoomButton = document.querySelector("#create-room");
+    const roomCodeInput = document.querySelector("#room-code-input");
+    const joinRoomButton = document.querySelector("#join-room");
+    const leaveRoomButton = document.querySelector("#leave-room");
+    const roomCodeDisplay = document.querySelector("#room-code-display");
+    const lobbyMessage = document.querySelector("#lobby-message");
+    const roomStatusMessage = document.querySelector("#room-status-message");
+    const youNameDisplay = document.querySelector("#you-name");
+    const rivalNameDisplay = document.querySelector("#rival-name");
+    const youReadyButton = document.querySelector("#you-ready");
+    const soloDronesButton = document.querySelector("#solo-drones");
+    const youReadyState = document.querySelector("#you-ready-state");
+    const rivalReadyState = document.querySelector("#rival-ready-state");
+    const countdown = document.querySelector("#countdown");
+    const waveBanner = document.querySelector("#wave-banner");
+    const matchHud = document.querySelector("#match-hud");
+    const scoreTitle = matchHud.querySelector(".score-title");
+    const matchClock = document.querySelector("#match-clock");
+    const playerScoreDisplay = document.querySelector("#player-score");
+    const rivalScoreDisplay = document.querySelector("#rival-score");
+    const rivalScoreBox = rivalScoreDisplay.parentElement;
+    const myColorDot = document.querySelector("#my-color-dot");
+    const rivalColorDot = document.querySelector("#rival-color-dot");
+    const rivalHudName = document.querySelector("#rival-hud-name");
+    const pingDisplay = document.querySelector("#ping-display");
+    const playerHpText = document.querySelector("#player-hp-text");
+    const rivalHpText = document.querySelector("#rival-hp-text");
+    const playerHealthBar = document.querySelector("#player-health");
+    const rivalHealthBar = document.querySelector("#rival-health");
+    const rivalHealthRow = rivalHealthBar.closest(".health-row");
+    const resultScreen = document.querySelector("#result-screen");
+    const resultTitle = document.querySelector("#result-title");
+    const newHighScoreBadge = document.querySelector("#new-high-score");
+    const resultAccuracy = document.querySelector("#result-accuracy");
+    const resultHeadshots = document.querySelector("#result-headshots");
+    const resultHeadshotsLabel = resultHeadshots.previousElementSibling;
+    const resultScore = document.querySelector("#result-score");
+    const resultHp = document.querySelector("#result-hp");
+    const resultHpLabel = resultHp.previousElementSibling;
+    const resultHpRow = resultHp.parentElement;
+    const rematchButton = document.querySelector("#rematch");
+    const rematchStatus = document.querySelector("#rematch-status");
+    const desktopTestMode = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+
+    const gunScene = new THREE.Scene();
+    const gunCamera = new THREE.PerspectiveCamera(45, 1, 0.05, 20);
+    const gunRenderer = new THREE.WebGLRenderer({
+      canvas: gunCanvas,
+      alpha: true,
+      antialias: true
+    });
+    gunRenderer.setClearColor(0x000000, 0);
+
+    const gun = new THREE.Group();
+    const slide = new THREE.Group();
+    gun.add(slide);
+    gunScene.add(gun);
+
+    const mat = (color, metalness, roughness) =>
+      new THREE.MeshStandardMaterial({ color, metalness, roughness });
+    const steel = mat(0x4b525d, 0.55, 0.38);
+    const darkSteel = mat(0x1d2025, 0.5, 0.5);
+    const polymer = mat(0x2b2e33, 0.1, 0.85);
+    const sightDot = new THREE.MeshBasicMaterial({ color: 0x5dff9b });
+
+    function part(parent, geometry, material, [x, y, z], rotationX = 0) {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(x, y, z);
+      mesh.rotation.x = rotationX;
+      parent.add(mesh);
+      return mesh;
+    }
+    const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+    const tube = (r, length) => new THREE.CylinderGeometry(r, r, length, 24);
+
+    // Slide (moves back when firing). Barrel points towards -z.
+    part(slide, box(0.13, 0.105, 0.78), steel, [0, 0.07, -0.2]);
+    part(slide, box(0.085, 0.025, 0.76), steel, [0, 0.133, -0.2]);
+    for (let i = 0; i < 6; i++) {
+      part(slide, box(0.138, 0.085, 0.012), darkSteel, [0, 0.07, 0.14 - i * 0.032]);
+    }
+    part(slide, box(0.036, 0.048, 0.04), darkSteel, [-0.036, 0.168, 0.13]);
+    part(slide, box(0.036, 0.048, 0.04), darkSteel, [0.036, 0.168, 0.13]);
+    part(slide, box(0.026, 0.05, 0.035), darkSteel, [0, 0.168, -0.55]);
+    part(slide, new THREE.SphereGeometry(0.009, 12, 8), sightDot, [0, 0.182, -0.53]);
+    part(slide, tube(0.038, 0.06), darkSteel, [0, 0.075, -0.605], Math.PI / 2);
+
+    // Frame, grip, trigger
+    part(gun, box(0.12, 0.075, 0.7), polymer, [0, -0.02, -0.18]);
+    part(gun, box(0.125, 0.46, 0.22), polymer, [0, -0.27, 0.11], -0.25);
+    part(gun, box(0.14, 0.04, 0.25), darkSteel, [0, -0.5, 0.17], -0.25);
+    const guard = part(gun, new THREE.TorusGeometry(0.095, 0.016, 8, 32), polymer, [0, -0.12, -0.11]);
+    guard.rotation.y = Math.PI / 2;
+    part(gun, box(0.025, 0.11, 0.025), darkSteel, [0, -0.105, -0.1], 0.3);
+    part(gun, box(0.035, 0.07, 0.035), darkSteel, [0, 0.09, 0.215], 0.5);
+
+    const flashShape = new THREE.Shape();
+    for (let i = 0; i < 16; i++) {
+      const r = i % 2 ? 0.065 : 0.21;
+      const a = i * Math.PI / 8;
+      flashShape[i ? "lineTo" : "moveTo"](Math.cos(a) * r, Math.sin(a) * r);
+    }
+    flashShape.closePath();
+    const muzzleFlash = new THREE.Mesh(
+      new THREE.ShapeGeometry(flashShape),
+      new THREE.MeshBasicMaterial({
+        color: 0xffd34e, transparent: true, opacity: 0.95,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      })
+    );
+    muzzleFlash.position.set(0, 0.12, -0.7);
+    muzzleFlash.visible = false;
+    gun.add(muzzleFlash);
+
+    const gunLight = new THREE.DirectionalLight(0xffffff, 3);
+    gunLight.position.set(-2, 3, 2);
+    gunScene.add(gunLight);
+    gunScene.add(new THREE.AmbientLight(0xffffff, 1.6));
+
+    // ===== Solo Drone Mode: separate world scene behind gun canvas =====
+    const worldScene = new THREE.Scene();
+    const worldCamera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+    worldCamera.position.set(0, 0, 0);
+    const worldRenderer = new THREE.WebGLRenderer({
+      canvas: worldCanvas,
+      alpha: true,
+      antialias: true
+    });
+    worldRenderer.setClearColor(0x000000, 0);
+
+    const worldKeyLight = new THREE.DirectionalLight(0xffffff, 2.2);
+    worldKeyLight.position.set(-3, 5, 4);
+    worldScene.add(worldKeyLight);
+    worldScene.add(new THREE.HemisphereLight(0xb8d4ff, 0x2b2e33, 0.9));
+    worldScene.add(new THREE.AmbientLight(0xffffff, 0.8));
+
+    const droneMaxHp = 50;
+    const droneShotDamage = 25;
+    const droneKillScore = 10;
+    const dronePlayerDamage = 10;
+    const maxActiveDrones = 8;
+    const droneSpawnIntervalMs = 1400;
+    const waveBreakMs = 3000;
+    const droneSpeedGrowthPerWave = 0.08;
+    const bossMaxHp = 600;
+    const bossKillScore = 100;
+    const bossFireInterval = 4;
+    const bossOrbMaxHp = 15;
+    const bossOrbSpeed = 3.2;
+    const bossOrbDamage = 15;
+    const ammoDropEvery = 4;
+    const ammoPickupLifetime = 12;
+    const highScoreStorageKey = "peekshot_drone_high_score";
+    const droneHitRadius = 0.72;
+    const dronePlayerHitDistance = 1.35;
+
+    const droneRaycaster = new THREE.Raycaster();
+    const crosshairNdc = new THREE.Vector2();
+    const drones = [];
+    const bossOrbs = [];
+    const ammoPickups = [];
+    const explosions = [];
+
+    // Mobile motion aiming state (unused on desktop mouse aiming).
+    const motionEuler = new THREE.Euler();
+    const motionRawQuat = new THREE.Quaternion();
+    const motionScreenQuat = new THREE.Quaternion();
+    const motionForwardOffset = new THREE.Quaternion();
+    const motionBaseFix = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5));
+    const motionZee = new THREE.Vector3(0, 0, 1);
+    const motionUp = new THREE.Vector3(0, 1, 0);
+    const motionTempForward = new THREE.Vector3();
+    const motionTempLocal = new THREE.Vector3();
+    const motionTempRight = new THREE.Vector3();
+    let motionListening = false;
+    let motionHasReading = false;
+    let motionCalibrated = false;
+    const needsMotionPermission = typeof DeviceOrientationEvent !== "undefined"
+      && typeof DeviceOrientationEvent.requestPermission === "function";
+
+    const droneBodyGeo = new THREE.BoxGeometry(0.62, 0.22, 0.62);
+    const droneDomeGeo = new THREE.OctahedronGeometry(0.24, 0);
+    const droneArmGeo = new THREE.BoxGeometry(0.96, 0.06, 0.08);
+    const droneRotorGeo = new THREE.CylinderGeometry(0.27, 0.27, 0.025, 10);
+    const droneBladeGeo = new THREE.BoxGeometry(0.5, 0.032, 0.05);
+    const droneVisorGeo = new THREE.BoxGeometry(0.32, 0.11, 0.08);
+    const droneEyeGeo = new THREE.SphereGeometry(0.08, 10, 8);
+    const droneHaloGeo = new THREE.SphereGeometry(0.13, 10, 8);
+    const droneHitGeo = new THREE.SphereGeometry(droneHitRadius, 8, 6);
+    const bossBarBgGeo = new THREE.PlaneGeometry(1.5, 0.16);
+    const bossBarFillGeo = new THREE.PlaneGeometry(1.42, 0.1);
+    const orbGeo = new THREE.SphereGeometry(0.22, 12, 10);
+    const orbHaloGeo = new THREE.SphereGeometry(0.34, 12, 10);
+    const orbHitGeo = new THREE.SphereGeometry(0.45, 8, 6);
+    const ammoBoxGeo = new THREE.BoxGeometry(0.48, 0.3, 0.3);
+    const ammoStripeGeo = new THREE.BoxGeometry(0.5, 0.08, 0.32);
+    const ammoHaloGeo = new THREE.SphereGeometry(0.42, 10, 8);
+    const ammoHitGeo = new THREE.SphereGeometry(0.7, 8, 6);
+    const explosionFlashGeo = new THREE.SphereGeometry(0.45, 12, 10);
+    const explosionParticleGeo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
+
+    const droneArmorMat = new THREE.MeshStandardMaterial({ color: 0x3a404a, metalness: 0.45, roughness: 0.45 });
+    const bossArmorMat = new THREE.MeshStandardMaterial({ color: 0x5c1d24, metalness: 0.5, roughness: 0.4 });
+    const droneArmMat = new THREE.MeshStandardMaterial({ color: 0x1e2228, metalness: 0.4, roughness: 0.55 });
+    const droneRotorMat = new THREE.MeshBasicMaterial({ color: 0x7ce8ff, transparent: true, opacity: 0.35 });
+    const droneBladeMat = new THREE.MeshBasicMaterial({ color: 0xcff8ff, transparent: true, opacity: 0.75 });
+    const droneEyeMat = new THREE.MeshBasicMaterial({ color: 0xff2222 });
+    const droneHaloMat = new THREE.MeshBasicMaterial({
+      color: 0xff3b3b,
+      transparent: true,
+      opacity: 0.38,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const bossBarBgMat = new THREE.MeshBasicMaterial({ color: 0x101217, side: THREE.DoubleSide });
+    const bossBarFillMat = new THREE.MeshBasicMaterial({ color: 0xff3838, side: THREE.DoubleSide });
+    const orbCoreMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
+    const orbHaloMat = new THREE.MeshBasicMaterial({
+      color: 0xff5233,
+      transparent: true,
+      opacity: 0.45,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const ammoBoxMat = new THREE.MeshStandardMaterial({ color: 0x1f8a5b, metalness: 0.25, roughness: 0.45 });
+    const ammoStripeMat = new THREE.MeshBasicMaterial({ color: 0x7bffbe });
+    const ammoHaloMat = new THREE.MeshBasicMaterial({
+      color: 0x49f2a4,
+      transparent: true,
+      opacity: 0.28,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const droneHitMat = new THREE.MeshBasicMaterial({ visible: false });
+    const explosionColors = [0xffcf33, 0xff6b2b, 0xff2e2e, 0x3a404a];
+
+    const magazineSize = 12;
+    const maxHealth = 100;
+    const matchLengthSeconds = 120;
+    const bodyDamage = 25;
+    const headshotDamage = 50;
+    let ammo = magazineSize;
+    let isReloading = false;
+    let gunRecoil = 0;
+    let flashTimeout;
+    let audioContext;
+    let gameState = "lobby";
+    let gameMode = "match";
+    let youAreReady = false;
+    let rivalIsReady = false;
+    let playerHp = maxHealth;
+    let rivalHp = maxHealth;
+    let playerScore = 0;
+    let rivalScore = 0;
+    let shotsFired = 0;
+    let shotsHit = 0;
+    let headshots = 0;
+    let droneKills = 0;
+    let droneElapsedSeconds = 0;
+    let waveNumber = 0;
+    let waveToSpawn = 0;
+    let waveBreakActive = false;
+    let secondsRemaining = matchLengthSeconds;
+    let countdownTimeout;
+    let matchTimer;
+    let droneSpawnTimer;
+    let droneClockTimer;
+    let waveTimeout;
+    let reloadTimeout;
+
+    function getHighScore() {
+      try {
+        return Number(window.localStorage.getItem(highScoreStorageKey)) || 0;
+      } catch {
+        return 0;
+      }
+    }
+
+    function saveHighScore(score) {
+      try {
+        window.localStorage.setItem(highScoreStorageKey, String(score));
+      } catch {
+        // Ignore storage errors (e.g., private mode restrictions).
+      }
+    }
+
+    function updateAmmoDisplay() {
+      ammoDisplay.textContent = `AMMO ${ammo} / ${magazineSize}`;
+      fireButton.disabled = gameState !== "playing" || isReloading || ammo === 0
+        || (gameMode === "match" && !cameraReady);
+      reloadButton.disabled = gameState !== "playing" || isReloading || ammo === magazineSize;
+    }
+
+    function updateMatchHud() {
+      playerScoreDisplay.textContent = playerScore;
+      if (gameMode === "drones") {
+        scoreTitle.textContent = `DRONE MODE · WAVE ${Math.max(1, waveNumber)}`;
+        rivalScoreDisplay.textContent = droneKills;
+      } else {
+        rivalScoreDisplay.textContent = rivalScore;
+      }
+      playerHpText.textContent = playerHp;
+      rivalHpText.textContent = rivalHp;
+      playerHealthBar.style.width = `${playerHp}%`;
+      rivalHealthBar.style.width = `${rivalHp}%`;
+      playerHealthBar.classList.toggle("low", playerHp <= 30);
+      vignette.classList.toggle("critical", gameState === "playing" && playerHp <= 30);
+      rivalHealthBar.classList.toggle("low", rivalHp <= 30);
+
+      const displaySeconds = gameMode === "drones" ? droneElapsedSeconds : secondsRemaining;
+      const minutes = Math.floor(displaySeconds / 60);
+      const seconds = displaySeconds % 60;
+      matchClock.textContent = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+    }
+
+    function endMatch(serverResult = null) {
+      if (gameState !== "playing") return;
+
+      gameState = "ended";
+      vignette.classList.remove("hurt", "critical");
+      window.clearInterval(matchTimer);
+      window.clearInterval(droneSpawnTimer);
+      window.clearInterval(droneClockTimer);
+      window.clearTimeout(waveTimeout);
+      window.clearTimeout(reloadTimeout);
+      waveBanner.hidden = true;
+      isReloading = false;
+      reloadButton.classList.remove("reloading");
+      reloadButton.textContent = "RELOAD";
+      matchHud.hidden = true;
+      updateAmmoDisplay();
+
+      const accuracy = serverResult?.accuracy ?? (shotsFired === 0 ? 0 : Math.round((shotsHit / shotsFired) * 100));
+      if (gameMode === "drones") {
+        const previousHigh = getHighScore();
+        const isNewHigh = playerScore > previousHigh;
+        if (isNewHigh) saveHighScore(playerScore);
+
+        stopMotionListening();
+        droneIndicator.hidden = true;
+        crosshair.classList.remove("on-target");
+        resultTitle.textContent = "GAME OVER";
+        newHighScoreBadge.hidden = !isNewHigh;
+        resultAccuracy.textContent = `${accuracy}%`;
+        resultHeadshotsLabel.textContent = "Drones destroyed";
+        resultHeadshots.textContent = droneKills;
+        resultScore.textContent = playerScore;
+        resultHpLabel.textContent = "High score";
+        resultHp.textContent = isNewHigh ? playerScore : previousHigh;
+        resultHpRow.hidden = false;
+        rematchButton.textContent = "PLAY AGAIN";
+        resultScreen.hidden = false;
+        return;
+      }
+
+      newHighScoreBadge.hidden = true;
+      resultTitle.textContent = "MATCH ENDED";
+
+      resultAccuracy.textContent = `${accuracy}%`;
+      resultHeadshotsLabel.textContent = "Headshots";
+      resultHeadshots.textContent = serverResult?.headshots ?? headshots;
+      resultScore.textContent = `${playerScore} - ${rivalScore}`;
+      resultHpLabel.textContent = "Final HP";
+      resultHp.textContent = `${playerHp} - ${rivalHp}`;
+      resultHpRow.hidden = false;
+      rematchButton.textContent = "REMATCH";
+      resultScreen.hidden = false;
+    }
+
+    let currentRoomCode = null;
+    let myPlayerId = null;
+    let currentRoom = null;
+    let pingTimer = null;
+    let rivalLeft = false;
+    const socket = typeof window.io === "function" ? window.io() : null;
+
+    function getMyPlayer() {
+      return currentRoom?.players.find((p) => p.id === myPlayerId) ?? null;
+    }
+
+    function getOpponentPlayer() {
+      return currentRoom?.players.find((p) => p.id !== myPlayerId) ?? null;
+    }
+
+    function renderRoomLobby() {
+      const inRoom = Boolean(currentRoomCode && currentRoom);
+      roomEntry.hidden = inRoom;
+      roomPanel.hidden = !inRoom;
+      if (!inRoom) {
+        youAreReady = false;
+        rivalIsReady = false;
+        return;
+      }
+
+      roomCodeDisplay.textContent = currentRoomCode;
+      const me = getMyPlayer();
+      const rival = getOpponentPlayer();
+      youAreReady = Boolean(me?.ready);
+      rivalIsReady = Boolean(rival?.ready);
+
+      youNameDisplay.textContent = me?.name || "YOU";
+      youReadyState.textContent = youAreReady ? "Ready!" : "Not ready";
+      youReadyState.classList.toggle("ready", youAreReady);
+      youReadyButton.disabled = gameState !== "lobby" || !rival;
+      youReadyButton.textContent = youAreReady ? "Unready" : "Ready";
+
+      if (rival) {
+        rivalNameDisplay.textContent = rival.name;
+        rivalReadyState.textContent = rivalIsReady ? "Ready!" : "Not ready";
+        rivalReadyState.classList.toggle("ready", rivalIsReady);
+      } else {
+        rivalNameDisplay.textContent = "Waiting…";
+        rivalReadyState.textContent = "Not joined";
+        rivalReadyState.classList.remove("ready");
+      }
+    }
+
+    function updateReadyButtons() {
+      renderRoomLobby();
+    }
+
+    function showServerCountdown(value) {
+      gameMode = "match";
+      gameState = "countdown";
+      roomStatusMessage.textContent = "";
+      lobby.hidden = true;
+      resultScreen.hidden = true;
+      document.querySelector(".camera-view").classList.remove("show-lobby-pose");
+      countdown.hidden = false;
+      countdown.textContent = value;
+    }
+
+    function startPing() {
+      if (!socket || pingTimer) return;
+      pingTimer = window.setInterval(() => {
+        if (!currentRoomCode || !socket.connected) return;
+        const began = performance.now();
+        socket.timeout(1500).emit("latency-check", () => {
+          pingDisplay.textContent = `${Math.round(performance.now() - began)} ms`;
+        });
+      }, 2000);
+    }
+
+    function stopPing() {
+      window.clearInterval(pingTimer);
+      pingTimer = null;
+    }
+
+    if (socket) {
+      socket.on("room-update", ({ room }) => {
+        if (!room || room.code !== currentRoomCode) return;
+        currentRoom = room;
+        updatePlayerColors();
+        if (room.players.length === 2 && roomStatusMessage.textContent === "Opponent left") {
+          roomStatusMessage.textContent = "";
+        }
+        renderRoomLobby();
+      });
+
+      socket.on("disconnect", () => {
+        feedback.textContent = "Reconnecting...";
+        fireButton.disabled = true;
+      });
+      socket.on("connect", () => {
+        if (!currentRoomCode) return;
+        returnToLobby();
+        currentRoomCode = null;
+        currentRoom = null;
+        myPlayerId = null;
+        stopPing();
+        roomStatusMessage.textContent = "Connection restored. Rejoin the room.";
+        renderRoomLobby();
+      });
+
+      socket.on("countdown", ({ value }) => {
+        if (!currentRoomCode) return;
+        showServerCountdown(value);
+      });
+
+      socket.on("match-start", ({ room }) => {
+        if (!currentRoomCode) return;
+        currentRoom = room;
+        startMatch();
+      });
+
+      socket.on("clock-update", ({ secondsRemaining: seconds }) => {
+        secondsRemaining = seconds;
+        updateMatchHud();
+      });
+      socket.on("health-update", ({ shooterId, victimId, type, damage, players }) => {
+        currentRoom.players = players;
+        const me = getMyPlayer();
+        const rival = getOpponentPlayer();
+        if (me) playerHp = me.hp;
+        if (rival) rivalHp = rival.hp;
+        if (shooterId === myPlayerId) {
+          shotsHit += 1;
+          if (type === "HEADSHOT") headshots += 1;
+          showHitEffects(damage, type === "HEADSHOT");
+        } else if (victimId === myPlayerId) {
+          showHurt();
+          if (navigator.vibrate) navigator.vibrate(45);
+        }
+        updateMatchHud();
+      });
+      socket.on("match-result", ({ outcome, you, rival, opponentLeft }) => {
+        rivalLeft = Boolean(opponentLeft);
+        if (you) { playerHp = you.hp; headshots = you.headshots; shotsHit = you.hits; playerScore = you.score; }
+        if (rival) { rivalHp = rival.hp; rivalScore = rival.score; }
+        updateMatchHud();
+        endMatch(you);
+        resultTitle.textContent = outcome === "WIN" ? "YOU WIN!" : outcome === "LOSE" ? "YOU LOSE" : "DRAW";
+        if (rivalLeft) rematchButton.textContent = "BACK TO LOBBY";
+      });
+      socket.on("rematch-update", ({ readyIds }) => {
+        rematchStatus.textContent = readyIds.includes(myPlayerId) ? "Waiting for opponent…" : "Opponent is ready";
+      });
+
+      socket.on("opponent-left", ({ message, room }) => {
+        if (!currentRoomCode || room?.code !== currentRoomCode) return;
+        currentRoom = room;
+        returnToLobby();
+        roomStatusMessage.textContent = message || "Opponent left";
+      });
+    } else {
+      createRoomButton.disabled = true;
+      joinRoomButton.disabled = true;
+      lobbyMessage.textContent = "Start server.js to play multiplayer rooms.";
+    }
+
+    function updatePlayerColors() {
+      const me = getMyPlayer();
+      const rival = getOpponentPlayer();
+      myColorDot.style.backgroundColor = me?.color || "transparent";
+      rivalColorDot.style.backgroundColor = rival?.color || "transparent";
+    }
+
+    function startMatch() {
+      gameMode = "match";
+      gameState = "playing";
+      window.clearInterval(droneSpawnTimer);
+      window.clearInterval(droneClockTimer);
+      window.clearTimeout(waveTimeout);
+      waveBanner.hidden = true;
+      newHighScoreBadge.hidden = true;
+      stopMotionListening();
+      droneIndicator.hidden = true;
+      clearDronesAndExplosions();
+      const rival = getOpponentPlayer();
+      scoreTitle.textContent = "SCORE";
+      rivalHudName.textContent = rival ? rival.name.toUpperCase() : "RIVAL";
+      updatePlayerColors();
+      rivalHealthRow.style.visibility = "";
+      resultHeadshotsLabel.textContent = "Headshots";
+      resultHpLabel.textContent = "Final HP";
+      rematchButton.textContent = "REMATCH";
+      countdown.hidden = true;
+      matchHud.hidden = false;
+      playerHp = maxHealth;
+      rivalHp = maxHealth;
+      playerScore = 0;
+      rivalScore = 0;
+      shotsFired = 0;
+      shotsHit = 0;
+      headshots = 0;
+      secondsRemaining = matchLengthSeconds;
+      ammo = magazineSize;
+      isReloading = false;
+      feedback.textContent = "";
+      updateMatchHud();
+      updateAmmoDisplay();
+
+      secondsRemaining = currentRoom?.secondsRemaining ?? matchLengthSeconds;
+    }
+
+    function returnToLobby() {
+      window.clearInterval(matchTimer);
+      window.clearInterval(droneSpawnTimer);
+      window.clearInterval(droneClockTimer);
+      window.clearTimeout(waveTimeout);
+      window.clearTimeout(countdownTimeout);
+      window.clearTimeout(reloadTimeout);
+      waveBanner.hidden = true;
+      newHighScoreBadge.hidden = true;
+      stopMotionListening();
+      droneIndicator.hidden = true;
+      clearDronesAndExplosions();
+      gameMode = "match";
+      gameState = "lobby";
+      scoreTitle.textContent = "SCORE";
+      rivalScoreBox.firstChild.textContent = "RIVAL ";
+      rivalHealthRow.style.visibility = "";
+      resultHeadshotsLabel.textContent = "Headshots";
+      resultHpLabel.textContent = "Final HP";
+      resultHpRow.hidden = false;
+      rematchButton.textContent = "REMATCH";
+      youAreReady = false;
+      rivalIsReady = false;
+      ammo = magazineSize;
+      isReloading = false;
+      reloadButton.classList.remove("reloading");
+      reloadButton.textContent = "RELOAD";
+      lobby.hidden = false;
+      document.querySelector(".camera-view").classList.add("show-lobby-pose");
+      countdown.hidden = true;
+      matchHud.hidden = true;
+      resultScreen.hidden = true;
+      feedback.textContent = "";
+      updateReadyButtons();
+      updateAmmoDisplay();
+    }
+
+    function handleDeviceOrientation(event) {
+      if (desktopTestMode || gameMode !== "drones") return;
+      if (event.alpha === null || event.beta === null || event.gamma === null) return;
+
+      const alpha = THREE.MathUtils.degToRad(event.alpha);
+      const beta = THREE.MathUtils.degToRad(event.beta);
+      const gamma = THREE.MathUtils.degToRad(event.gamma);
+      const screenAngle = window.screen?.orientation?.angle ?? window.orientation ?? 0;
+      const orient = THREE.MathUtils.degToRad(screenAngle);
+
+      // Standard W3C device orientation -> Three.js camera rotation.
+      motionEuler.set(beta, alpha, -gamma, "YXZ");
+      motionRawQuat.setFromEuler(motionEuler);
+      motionRawQuat.multiply(motionBaseFix);
+      motionRawQuat.multiply(motionScreenQuat.setFromAxisAngle(motionZee, -orient));
+      motionHasReading = true;
+
+      if (!motionCalibrated) {
+        calibrateMotionForward();
+      }
+      worldCamera.quaternion.copy(motionForwardOffset).multiply(motionRawQuat);
+    }
+
+    function calibrateMotionForward() {
+      if (!motionHasReading) return false;
+      motionTempForward.set(0, 0, -1).applyQuaternion(motionRawQuat);
+      // Offset only around world Y so the horizon stays level.
+      const rawYaw = Math.atan2(-motionTempForward.x, -motionTempForward.z);
+      motionForwardOffset.setFromAxisAngle(motionUp, -rawYaw);
+      worldCamera.quaternion.copy(motionForwardOffset).multiply(motionRawQuat);
+      motionCalibrated = true;
+      return true;
+    }
+
+    function updateCalibrateButton() {
+      if (desktopTestMode || gameMode !== "drones" || gameState !== "playing") {
+        calibrateButton.hidden = true;
+        return;
+      }
+      calibrateButton.hidden = false;
+      calibrateButton.textContent = needsMotionPermission && !motionListening
+        ? "Enable Motion"
+        : "Calibrate";
+    }
+
+    function startMotionListening() {
+      if (motionListening || desktopTestMode) return;
+      window.addEventListener("deviceorientation", handleDeviceOrientation, true);
+      motionListening = true;
+      motionCalibrated = false;
+      updateCalibrateButton();
+    }
+
+    function stopMotionListening() {
+      if (motionListening) {
+        window.removeEventListener("deviceorientation", handleDeviceOrientation, true);
+        motionListening = false;
+      }
+      motionHasReading = false;
+      motionCalibrated = false;
+      worldCamera.quaternion.identity();
+      updateCalibrateButton();
+    }
+
+    async function enableMotionControls() {
+      if (desktopTestMode || motionListening) return;
+      if (needsMotionPermission) {
+        try {
+          const permission = await DeviceOrientationEvent.requestPermission();
+          if (permission === "granted") {
+            startMotionListening();
+            feedback.textContent = "MOTION ON";
+          } else {
+            feedback.textContent = "MOTION DENIED";
+          }
+        } catch (error) {
+          console.error("Motion permission failed:", error);
+          feedback.textContent = "TAP ENABLE MOTION";
+        }
+        updateCalibrateButton();
+        return;
+      }
+      // Android and other browsers without requestPermission start immediately.
+      startMotionListening();
+    }
+
+    // Point a small red edge arrow toward the nearest off-screen drone.
+    function updateDroneIndicator() {
+      if (gameMode !== "drones" || gameState !== "playing" || drones.length === 0) {
+        droneIndicator.hidden = true;
+        return;
+      }
+
+      const tanHalfY = Math.tan(THREE.MathUtils.degToRad(worldCamera.fov / 2));
+      const tanHalfX = tanHalfY * worldCamera.aspect;
+      worldCamera.updateMatrixWorld();
+
+      let nearestDrone = null;
+      let nearestDistanceSq = Infinity;
+      let nearestDirX = 1;
+      let nearestDirY = 0;
+
+      for (const drone of drones) {
+        motionTempLocal.copy(drone.group.position).applyMatrix4(worldCamera.matrixWorldInverse);
+        const inFront = motionTempLocal.z < 0;
+        const onScreen = inFront
+          && Math.abs((motionTempLocal.x / -motionTempLocal.z) / tanHalfX) <= 0.92
+          && Math.abs((motionTempLocal.y / -motionTempLocal.z) / tanHalfY) <= 0.92;
+        if (onScreen) continue;
+
+        const distSq = drone.group.position.lengthSq();
+        if (distSq < nearestDistanceSq) {
+          nearestDistanceSq = distSq;
+          nearestDrone = drone;
+          // In camera space, +X is right and +Y is up (invert Y for screen coords).
+          nearestDirX = motionTempLocal.x;
+          nearestDirY = -motionTempLocal.y;
+          if (Math.hypot(nearestDirX, nearestDirY) < 0.001) {
+            nearestDirX = 1;
+            nearestDirY = 0;
+          }
+        }
+      }
+
+      if (!nearestDrone) {
+        droneIndicator.hidden = true;
+        return;
+      }
+
+      const angle = Math.atan2(nearestDirY, nearestDirX);
+      const margin = 34;
+      const halfW = Math.max(20, window.innerWidth / 2 - margin);
+      const halfH = Math.max(20, window.innerHeight / 2 - margin);
+      const cosA = Math.cos(angle);
+      const sinA = Math.sin(angle);
+      const scale = Math.min(
+        Math.abs(cosA) > 0.001 ? halfW / Math.abs(cosA) : Infinity,
+        Math.abs(sinA) > 0.001 ? halfH / Math.abs(sinA) : Infinity
+      );
+      const px = window.innerWidth / 2 + cosA * scale;
+      const py = window.innerHeight / 2 + sinA * scale;
+
+      droneIndicator.style.left = `${px}px`;
+      droneIndicator.style.top = `${py}px`;
+      droneIndicator.style.transform = `translate(-50%, -50%) rotate(${angle}rad)`;
+      droneIndicator.hidden = false;
+    }
+
+    function createDrone(isBoss = false) {
+      const group = new THREE.Group();
+      const bodyMat = (isBoss ? bossArmorMat : droneArmorMat).clone();
+      const body = new THREE.Mesh(droneBodyGeo, bodyMat);
+      group.add(body);
+
+      const dome = new THREE.Mesh(droneDomeGeo, bodyMat);
+      dome.position.set(0, 0.14, 0);
+      group.add(dome);
+
+      const armA = new THREE.Mesh(droneArmGeo, droneArmMat);
+      armA.position.set(0, 0.04, 0);
+      armA.rotation.y = Math.PI / 4;
+      group.add(armA);
+
+      const armB = new THREE.Mesh(droneArmGeo, droneArmMat);
+      armB.position.set(0, 0.04, 0);
+      armB.rotation.y = -Math.PI / 4;
+      group.add(armB);
+
+      const rotors = [];
+      const rotorOffsets = [
+        [-0.36, 0.1, -0.36],
+        [0.36, 0.1, -0.36],
+        [-0.36, 0.1, 0.36],
+        [0.36, 0.1, 0.36]
+      ];
+      for (const [rx, ry, rz] of rotorOffsets) {
+        const rotorGroup = new THREE.Group();
+        rotorGroup.position.set(rx, ry, rz);
+        rotorGroup.add(new THREE.Mesh(droneRotorGeo, droneRotorMat));
+        rotorGroup.add(new THREE.Mesh(droneBladeGeo, droneBladeMat));
+        group.add(rotorGroup);
+        rotors.push(rotorGroup);
+      }
+
+      // Eye faces +z so group.lookAt(worldCamera.position) keeps it facing the player.
+      const visor = new THREE.Mesh(droneVisorGeo, droneArmMat);
+      visor.position.set(0, 0, 0.31);
+      group.add(visor);
+
+      const eye = new THREE.Mesh(droneEyeGeo, droneEyeMat);
+      eye.position.set(0, 0, 0.35);
+      group.add(eye);
+
+      const halo = new THREE.Mesh(droneHaloGeo, droneHaloMat);
+      halo.position.set(0, 0, 0.35);
+      group.add(halo);
+
+      const hitbox = new THREE.Mesh(droneHitGeo, droneHitMat);
+      group.add(hitbox);
+
+      // Boss drone is larger and has a 3D health bar floating above it.
+      let barFill = null;
+      if (isBoss) {
+        group.scale.setScalar(2.3);
+        const barGroup = new THREE.Group();
+        barGroup.position.set(0, 0.65, 0);
+        barGroup.add(new THREE.Mesh(bossBarBgGeo, bossBarBgMat));
+        barFill = new THREE.Mesh(bossBarFillGeo, bossBarFillMat);
+        barFill.position.z = 0.01;
+        barGroup.add(barFill);
+        barGroup.scale.setScalar(1 / 2.3 * 1.45);
+        group.add(barGroup);
+      }
+
+      const distance = isBoss ? 10.5 : 8 + Math.random() * 7;
+      let bossCenter = null;
+      let bossRight = null;
+      if (isBoss) {
+        // Spawn boss ahead of the current look direction (kept level on XZ).
+        const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(worldCamera.quaternion);
+        forward.y = 0;
+        if (forward.lengthSq() < 0.001) forward.set(0, 0, -1);
+        forward.normalize();
+        bossRight = new THREE.Vector3().crossVectors(forward, motionUp).normalize();
+        bossCenter = forward.multiplyScalar(distance);
+        group.position.set(bossCenter.x, 0.8, bossCenter.z);
+      } else if (!desktopTestMode) {
+        // On mobile motion aiming, spawn drones 360° around the player.
+        const angle = Math.random() * Math.PI * 2;
+        const y = (Math.random() - 0.35) * 4.5;
+        group.position.set(Math.sin(angle) * distance, y, -Math.cos(angle) * distance);
+      } else {
+        // On desktop, keep spawning in front of the camera.
+        const halfHeight = distance * Math.tan(THREE.MathUtils.degToRad(worldCamera.fov / 2));
+        const halfWidth = halfHeight * worldCamera.aspect;
+        const x = (Math.random() * 2 - 1) * halfWidth * 0.65;
+        const y = (Math.random() * 2 - 1) * halfHeight * 0.52;
+        group.position.set(x, y, -distance);
+      }
+      group.lookAt(worldCamera.position);
+      worldScene.add(group);
+
+      // Speed increases by 8% per wave starting at wave 2.
+      const waveSpeedMultiplier = 1 + (Math.max(1, waveNumber) - 1) * droneSpeedGrowthPerWave;
+      const maxHp = isBoss ? bossMaxHp : droneMaxHp;
+
+      const drone = {
+        group,
+        bodyMat,
+        rotors,
+        hitbox,
+        barFill,
+        isBoss,
+        hp: maxHp,
+        maxHp,
+        speed: isBoss ? 0 : (1.4 + Math.random() * 0.55) * waveSpeedMultiplier,
+        bossCenter,
+        bossRight,
+        bossBaseY: group.position.y,
+        bossFireTimer: 2.2,
+        wobblePhaseX: Math.random() * Math.PI * 2,
+        wobblePhaseY: Math.random() * Math.PI * 2,
+        wobbleFreqX: 2.2 + Math.random() * 1.4,
+        wobbleFreqY: 2.8 + Math.random() * 1.6,
+        wobbleAmp: 0.35 + Math.random() * 0.25,
+        age: 0,
+        hitFlash: 0
+      };
+      hitbox.userData.target = { type: "drone", entity: drone };
+      drones.push(drone);
+      return drone;
+    }
+
+    function updateBossHealthBar(drone) {
+      if (!drone.barFill) return;
+      const ratio = Math.max(0.001, drone.hp / drone.maxHp);
+      drone.barFill.scale.x = ratio;
+      // Anchor the shrinking bar to its left edge.
+      drone.barFill.position.x = -0.71 * (1 - ratio);
+    }
+
+    function spawnBossOrb(origin) {
+      const group = new THREE.Group();
+      group.position.copy(origin);
+      group.add(new THREE.Mesh(orbGeo, orbCoreMat));
+      group.add(new THREE.Mesh(orbHaloGeo, orbHaloMat));
+      const hitbox = new THREE.Mesh(orbHitGeo, droneHitMat);
+      group.add(hitbox);
+      worldScene.add(group);
+
+      const orb = { group, hitbox, hp: bossOrbMaxHp, age: 0 };
+      hitbox.userData.target = { type: "orb", entity: orb };
+      bossOrbs.push(orb);
+      return orb;
+    }
+
+    function removeBossOrb(orb) {
+      const index = bossOrbs.indexOf(orb);
+      if (index !== -1) bossOrbs.splice(index, 1);
+      worldScene.remove(orb.group);
+    }
+
+    function spawnAmmoPickup(position) {
+      const group = new THREE.Group();
+      group.position.copy(position);
+      group.add(new THREE.Mesh(ammoBoxGeo, ammoBoxMat));
+      group.add(new THREE.Mesh(ammoStripeGeo, ammoStripeMat));
+      group.add(new THREE.Mesh(ammoHaloGeo, ammoHaloMat));
+      const hitbox = new THREE.Mesh(ammoHitGeo, droneHitMat);
+      group.add(hitbox);
+      worldScene.add(group);
+
+      const pickup = {
+        group,
+        hitbox,
+        baseY: position.y,
+        age: 0
+      };
+      hitbox.userData.target = { type: "ammo", entity: pickup };
+      ammoPickups.push(pickup);
+      return pickup;
+    }
+
+    function removeAmmoPickup(pickup) {
+      const index = ammoPickups.indexOf(pickup);
+      if (index !== -1) ammoPickups.splice(index, 1);
+      worldScene.remove(pickup.group);
+    }
+
+    function playPickupSound() {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+
+      audioContext ??= new AudioContextClass();
+      if (audioContext.state === "suspended") audioContext.resume();
+
+      const now = audioContext.currentTime;
+      const osc = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.setValueAtTime(780, now + 0.06);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      osc.connect(gain);
+      gain.connect(audioContext.destination);
+      osc.start(now);
+      osc.stop(now + 0.19);
+    }
+
+    function removeDrone(drone) {
+      const index = drones.indexOf(drone);
+      if (index !== -1) drones.splice(index, 1);
+      worldScene.remove(drone.group);
+      drone.bodyMat.dispose();
+    }
+
+    function clearDronesAndExplosions() {
+      while (drones.length > 0) removeDrone(drones[drones.length - 1]);
+      while (bossOrbs.length > 0) removeBossOrb(bossOrbs[bossOrbs.length - 1]);
+      while (ammoPickups.length > 0) removeAmmoPickup(ammoPickups[ammoPickups.length - 1]);
+      while (explosions.length > 0) {
+        const explosion = explosions.pop();
+        worldScene.remove(explosion.group);
+        explosion.flashMat.dispose();
+        for (const p of explosion.particles) p.mat.dispose();
+      }
+      updateDroneIndicator();
+      worldRenderer.render(worldScene, worldCamera);
+    }
+
+    function spawnExplosion(position, scale = 1) {
+      const group = new THREE.Group();
+      group.position.copy(position);
+      group.scale.setScalar(scale);
+
+      const flashMat = new THREE.MeshBasicMaterial({
+        color: 0xffd15c,
+        transparent: true,
+        opacity: 1,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const flash = new THREE.Mesh(explosionFlashGeo, flashMat);
+      group.add(flash);
+
+      const particles = [];
+      for (let i = 0; i < 16; i++) {
+        const mat = new THREE.MeshBasicMaterial({
+          color: explosionColors[i % explosionColors.length],
+          transparent: true,
+          opacity: 1
+        });
+        const mesh = new THREE.Mesh(explosionParticleGeo, mat);
+        const speed = 2.5 + Math.random() * 4.5;
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(2 * Math.random() - 1);
+        const velocity = new THREE.Vector3(
+          Math.sin(phi) * Math.cos(theta) * speed,
+          Math.sin(phi) * Math.sin(theta) * speed,
+          Math.cos(phi) * speed
+        );
+        const spin = new THREE.Vector3(
+          (Math.random() - 0.5) * 14,
+          (Math.random() - 0.5) * 14,
+          (Math.random() - 0.5) * 14
+        );
+        group.add(mesh);
+        particles.push({ mesh, mat, velocity, spin });
+      }
+
+      worldScene.add(group);
+      explosions.push({ group, flash, flashMat, particles, age: 0, duration: 0.55 });
+    }
+
+    function playExplosionSound() {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+
+      audioContext ??= new AudioContextClass();
+      if (audioContext.state === "suspended") audioContext.resume();
+
+      const now = audioContext.currentTime;
+      const boom = audioContext.createOscillator();
+      const boomGain = audioContext.createGain();
+      boom.type = "triangle";
+      boom.frequency.setValueAtTime(140, now);
+      boom.frequency.exponentialRampToValueAtTime(28, now + 0.28);
+      boomGain.gain.setValueAtTime(0.24, now);
+      boomGain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+      boom.connect(boomGain);
+      boomGain.connect(audioContext.destination);
+      boom.start(now);
+      boom.stop(now + 0.31);
+
+      const noiseLength = Math.floor(audioContext.sampleRate * 0.22);
+      const buffer = audioContext.createBuffer(1, noiseLength, audioContext.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < noiseLength; i++) {
+        data[i] = (Math.random() * 2 - 1) * (1 - i / noiseLength);
+      }
+      const noise = audioContext.createBufferSource();
+      noise.buffer = buffer;
+      const filter = audioContext.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(900, now);
+      filter.frequency.exponentialRampToValueAtTime(180, now + 0.22);
+      const noiseGain = audioContext.createGain();
+      noiseGain.gain.setValueAtTime(0.18, now);
+      noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      noise.connect(filter);
+      filter.connect(noiseGain);
+      noiseGain.connect(audioContext.destination);
+      noise.start(now);
+    }
+
+    function getWorldTargetAtCrosshair() {
+      const hitboxes = [
+        ...drones.map((d) => d.hitbox),
+        ...bossOrbs.map((o) => o.hitbox),
+        ...ammoPickups.map((p) => p.hitbox)
+      ];
+      if (hitboxes.length === 0) return null;
+
+      const bounds = crosshair.getBoundingClientRect();
+      const viewBounds = worldCanvas.getBoundingClientRect();
+      if (!viewBounds.width || !viewBounds.height) return null;
+
+      const cx = bounds.left + bounds.width / 2;
+      const cy = bounds.top + bounds.height / 2;
+      crosshairNdc.x = ((cx - viewBounds.left) / viewBounds.width) * 2 - 1;
+      crosshairNdc.y = -((cy - viewBounds.top) / viewBounds.height) * 2 + 1;
+
+      droneRaycaster.setFromCamera(crosshairNdc, worldCamera);
+      const hits = droneRaycaster.intersectObjects(hitboxes, false);
+      return hits.length > 0 ? hits[0].object.userData.target : null;
+    }
+
+    // Show "WAVE N" banner for 3 seconds, then spawn the wave.
+    function startNextWave() {
+      if (gameMode !== "drones" || gameState !== "playing") return;
+
+      while (bossOrbs.length > 0) removeBossOrb(bossOrbs[bossOrbs.length - 1]);
+      waveNumber += 1;
+      waveBreakActive = true;
+      const isBossWave = waveNumber % 5 === 0;
+      waveBanner.textContent = isBossWave ? `WAVE ${waveNumber} — BOSS` : `WAVE ${waveNumber}`;
+      waveBanner.classList.toggle("boss", isBossWave);
+      waveBanner.hidden = false;
+      updateMatchHud();
+
+      window.clearTimeout(waveTimeout);
+      waveTimeout = window.setTimeout(() => {
+        if (gameMode !== "drones" || gameState !== "playing") return;
+        waveBanner.hidden = true;
+        waveBreakActive = false;
+        beginWave();
+      }, waveBreakMs);
+    }
+
+    function beginWave() {
+      const isBossWave = waveNumber % 5 === 0;
+      if (isBossWave) {
+        waveToSpawn = 0;
+        createDrone(true);
+        feedback.textContent = "BOSS INCOMING!";
+        return;
+      }
+
+      // Wave N spawns 3 + 2 * N normal drones (max 8 alive at once).
+      waveToSpawn = 3 + 2 * waveNumber;
+      const initialCount = Math.min(3, waveToSpawn, maxActiveDrones);
+      for (let i = 0; i < initialCount; i++) {
+        createDrone(false);
+        waveToSpawn -= 1;
+      }
+    }
+
+    function checkWaveComplete() {
+      if (gameMode === "drones" && gameState === "playing" && !waveBreakActive
+        && waveToSpawn === 0 && drones.length === 0) {
+        startNextWave();
+      }
+    }
+
+    function startDroneMode() {
+      window.clearInterval(matchTimer);
+      window.clearInterval(droneSpawnTimer);
+      window.clearInterval(droneClockTimer);
+      window.clearTimeout(waveTimeout);
+      window.clearTimeout(countdownTimeout);
+      window.clearTimeout(reloadTimeout);
+
+      clearDronesAndExplosions();
+      gameMode = "drones";
+      gameState = "playing";
+      youAreReady = false;
+      rivalIsReady = false;
+      playerHp = maxHealth;
+      playerScore = 0;
+      droneKills = 0;
+      droneElapsedSeconds = 0;
+      waveNumber = 0;
+      waveToSpawn = 0;
+      waveBreakActive = false;
+      shotsFired = 0;
+      shotsHit = 0;
+      headshots = 0;
+      ammo = magazineSize;
+      isReloading = false;
+      reloadButton.classList.remove("reloading");
+      reloadButton.textContent = "RELOAD";
+      vignette.classList.remove("hurt", "critical");
+      newHighScoreBadge.hidden = true;
+
+      lobby.hidden = true;
+      document.querySelector(".camera-view").classList.remove("show-lobby-pose");
+      countdown.hidden = true;
+      resultScreen.hidden = true;
+      matchHud.hidden = false;
+      scoreTitle.textContent = "DRONE MODE · WAVE 1";
+      rivalScoreBox.firstChild.textContent = "KILLS ";
+      rivalHealthRow.style.visibility = "hidden";
+      feedback.textContent = "";
+      context.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
+      if (!desktopTestMode) {
+        crosshair.style.left = "50%";
+        crosshair.style.top = "50%";
+        enableMotionControls();
+      }
+      updateCalibrateButton();
+      setStatus(desktopTestMode
+        ? "Drone mode active. Pose detection paused."
+        : "Drone mode active. Move phone to look around.");
+      updateMatchHud();
+      updateAmmoDisplay();
+
+      startNextWave();
+      droneSpawnTimer = window.setInterval(() => {
+        if (gameState !== "playing" || waveBreakActive) return;
+        if (waveToSpawn > 0 && drones.length < maxActiveDrones) {
+          createDrone(false);
+          waveToSpawn -= 1;
+        }
+      }, droneSpawnIntervalMs);
+      droneClockTimer = window.setInterval(() => {
+        if (gameState !== "playing") return;
+        droneElapsedSeconds += 1;
+        updateMatchHud();
+      }, 1000);
+    }
+
+    function resizeWorld() {
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+      worldRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      worldRenderer.setSize(width, height, false);
+      worldCamera.aspect = width / height;
+      worldCamera.updateProjectionMatrix();
+    }
+
+    const tempMoveDir = new THREE.Vector3();
+    function updateWorld(deltaSeconds) {
+      if (gameMode !== "drones") return;
+
+      for (let i = drones.length - 1; i >= 0; i--) {
+        const drone = drones[i];
+        drone.age += deltaSeconds;
+
+        for (let r = 0; r < drone.rotors.length; r++) {
+          drone.rotors[r].rotation.y += (r % 2 === 0 ? 1 : -1) * deltaSeconds * 30;
+        }
+
+        if (drone.hitFlash > 0) {
+          drone.hitFlash = Math.max(0, drone.hitFlash - deltaSeconds);
+          drone.bodyMat.emissive.setHex(drone.hitFlash > 0 ? 0xff4422 : 0x000000);
+          drone.bodyMat.emissiveIntensity = drone.hitFlash > 0 ? 1.4 : 0;
+        }
+
+        if (gameState === "playing") {
+          if (drone.isBoss) {
+            // Boss moves smoothly side to side relative to where it spawned and fires an orb every 4s.
+            const dist = drone.bossCenter.length();
+            const halfW = dist * Math.tan(THREE.MathUtils.degToRad(worldCamera.fov / 2)) * worldCamera.aspect;
+            const swayRange = Math.max(1.8, halfW * 0.55);
+            const swayOffset = Math.sin(drone.age * 0.85) * swayRange;
+            motionTempRight.copy(drone.bossRight).multiplyScalar(swayOffset);
+            drone.group.position.copy(drone.bossCenter).add(motionTempRight);
+            drone.group.position.y = drone.bossBaseY + Math.sin(drone.age * 1.8) * 0.35;
+            drone.group.lookAt(worldCamera.position);
+
+            drone.bossFireTimer -= deltaSeconds;
+            if (drone.bossFireTimer <= 0) {
+              drone.bossFireTimer = bossFireInterval;
+              spawnBossOrb(drone.group.position);
+            }
+          } else {
+            const distance = drone.group.position.length();
+            if (distance > 0.001) {
+              tempMoveDir.copy(drone.group.position).multiplyScalar(-1 / distance);
+              drone.group.position.addScaledVector(tempMoveDir, drone.speed * deltaSeconds);
+            }
+            drone.group.position.x += Math.sin(drone.age * drone.wobbleFreqX + drone.wobblePhaseX) * drone.wobbleAmp * deltaSeconds;
+            drone.group.position.y += Math.cos(drone.age * drone.wobbleFreqY + drone.wobblePhaseY) * drone.wobbleAmp * deltaSeconds;
+            drone.group.lookAt(worldCamera.position);
+
+            if (drone.group.position.length() <= dronePlayerHitDistance) {
+              spawnExplosion(drone.group.position);
+              playExplosionSound();
+              removeDrone(drone);
+              playerHp = Math.max(0, playerHp - dronePlayerDamage);
+              showHurt();
+              feedback.textContent = "DRONE HIT YOU -10";
+              if (navigator.vibrate) navigator.vibrate(60);
+              updateMatchHud();
+              if (playerHp === 0) {
+                endMatch();
+              } else {
+                checkWaveComplete();
+              }
+            }
+          }
+        }
+      }
+
+      // Move slow red boss orbs toward the player.
+      for (let i = bossOrbs.length - 1; i >= 0; i--) {
+        const orb = bossOrbs[i];
+        orb.age += deltaSeconds;
+        const pulse = 1 + Math.sin(orb.age * 12) * 0.14;
+        orb.group.scale.setScalar(pulse);
+        if (gameState !== "playing") continue;
+
+        const dist = orb.group.position.length();
+        if (dist > 0.001) {
+          tempMoveDir.copy(orb.group.position).multiplyScalar(-1 / dist);
+          orb.group.position.addScaledVector(tempMoveDir, bossOrbSpeed * deltaSeconds);
+        }
+        if (orb.group.position.length() <= 1.2) {
+          spawnExplosion(orb.group.position, 0.7);
+          playExplosionSound();
+          removeBossOrb(orb);
+          playerHp = Math.max(0, playerHp - bossOrbDamage);
+          showHurt();
+          feedback.textContent = `ORB HIT YOU -${bossOrbDamage}`;
+          if (navigator.vibrate) navigator.vibrate(60);
+          updateMatchHud();
+          if (playerHp === 0) endMatch();
+        }
+      }
+
+      // Rotate and bob ammo pickups; despawn after ammoPickupLifetime seconds.
+      for (let i = ammoPickups.length - 1; i >= 0; i--) {
+        const pickup = ammoPickups[i];
+        pickup.age += deltaSeconds;
+        pickup.group.rotation.y += deltaSeconds * 2.4;
+        pickup.group.position.y = pickup.baseY + Math.sin(pickup.age * 4) * 0.18;
+        if (pickup.age >= ammoPickupLifetime) removeAmmoPickup(pickup);
+      }
+
+      for (let i = explosions.length - 1; i >= 0; i--) {
+        const explosion = explosions[i];
+        explosion.age += deltaSeconds;
+        const progress = explosion.age / explosion.duration;
+        if (progress >= 1) {
+          worldScene.remove(explosion.group);
+          explosion.flashMat.dispose();
+          for (const p of explosion.particles) p.mat.dispose();
+          explosions.splice(i, 1);
+          continue;
+        }
+
+        const flashProgress = Math.min(explosion.age / 0.28, 1);
+        explosion.flash.scale.setScalar(0.5 + flashProgress * 3.8);
+        explosion.flashMat.opacity = Math.max(0, 1 - flashProgress);
+
+        for (const p of explosion.particles) {
+          p.velocity.y -= 6.5 * deltaSeconds;
+          p.mesh.position.addScaledVector(p.velocity, deltaSeconds);
+          p.mesh.rotation.x += p.spin.x * deltaSeconds;
+          p.mesh.rotation.y += p.spin.y * deltaSeconds;
+          p.mesh.rotation.z += p.spin.z * deltaSeconds;
+          p.mesh.scale.setScalar(Math.max(0.01, 1 - progress));
+          p.mat.opacity = Math.max(0, 1 - progress);
+        }
+      }
+
+      updateDroneIndicator();
+      worldRenderer.render(worldScene, worldCamera);
+    }
+
+    function renderWorld(now) {
+      const deltaSeconds = Math.min((now - (renderWorld.lastTime ?? now)) / 1000, 0.05);
+      renderWorld.lastTime = now;
+      updateWorld(deltaSeconds);
+      requestAnimationFrame(renderWorld);
+    }
+
+    function resizeGun() {
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+      gunRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      gunRenderer.setSize(width, height, false);
+      gunCamera.aspect = width / height;
+      gunCamera.updateProjectionMatrix();
+    }
+
+    let reloadDip = 0;
+    function renderGun(now) {
+      const deltaSeconds = Math.min((now - (renderGun.lastTime ?? now)) / 1000, 0.05);
+      renderGun.lastTime = now;
+      gunRecoil *= Math.exp(-deltaSeconds * 14);
+      reloadDip += ((isReloading ? 1 : 0) - reloadDip) * (1 - Math.exp(-deltaSeconds * 9));
+      const portrait = gunCamera.aspect < 1;
+      const sway = Math.sin(now / 900) * 0.006;
+      gun.position.set(
+        portrait ? 0.09 : 0.19,
+        -0.31 + sway + gunRecoil * 0.03 - reloadDip * 0.28,
+        -1.15 + gunRecoil * 0.09
+      );
+      gun.rotation.set(0.07 + gunRecoil * 0.2 - reloadDip * 0.55, 0.13, reloadDip * 0.6);
+      slide.position.z = gunRecoil * 0.11;
+      gunRenderer.render(gunScene, gunCamera);
+      requestAnimationFrame(renderGun);
+    }
+
+    function playShotSound() {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+
+      audioContext ??= new AudioContextClass();
+      if (audioContext.state === "suspended") audioContext.resume();
+
+      const oscillator = audioContext.createOscillator();
+      const volume = audioContext.createGain();
+      const now = audioContext.currentTime;
+      oscillator.type = "sawtooth";
+      oscillator.frequency.setValueAtTime(130, now);
+      oscillator.frequency.exponentialRampToValueAtTime(48, now + 0.11);
+      volume.gain.setValueAtTime(0.12, now);
+      volume.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      oscillator.connect(volume);
+      volume.connect(audioContext.destination);
+      oscillator.start(now);
+      oscillator.stop(now + 0.12);
+    }
+
+    function playMuzzleFlash() {
+      window.clearTimeout(flashTimeout);
+      muzzleFlash.visible = true;
+      muzzleFlash.scale.setScalar(0.7 + Math.random() * 0.6);
+      flashTimeout = window.setTimeout(() => {
+        muzzleFlash.visible = false;
+      }, 90);
+    }
+
+    const vignette = document.querySelector("#damage-vignette");
+
+    function showHurt() {
+      vignette.classList.remove("hurt");
+      void vignette.offsetWidth; // restart the animation
+      vignette.classList.add("hurt");
+    }
+
+    function showHitEffects(damage, isHeadshot) {
+      const bounds = crosshair.getBoundingClientRect();
+      const x = bounds.left + bounds.width / 2;
+      const y = bounds.top + bounds.height / 2;
+
+      const number = document.createElement("div");
+      number.className = isHeadshot ? "damage-number headshot" : "damage-number";
+      number.textContent = damage;
+
+      const marker = document.createElement("div");
+      marker.className = "hit-marker";
+      marker.innerHTML = `<svg viewBox="0 0 58 58" fill="none" stroke="${isHeadshot ? "#ffcf33" : "#fff"}" stroke-width="4" stroke-linecap="round">
+        <path d="M6 6l13 13M52 6L39 19M6 52l13-13M52 52L39 39"/></svg>`;
+
+      for (const element of [number, marker]) {
+        element.style.left = `${x}px`;
+        element.style.top = `${y}px`;
+        cameraView.append(element);
+        setTimeout(() => element.remove(), 1000);
+      }
+    }
+
+    function fire() {
+      if (gameState !== "playing" || isReloading || ammo === 0) return;
+      if (gameMode === "match" && !cameraReady) return;
+      if (gameMode === "match" && socket && currentRoomCode && !socket.connected) return;
+
+      ammo -= 1;
+      shotsFired += 1;
+      if (gameMode === "match" && socket && currentRoomCode) socket.emit("shot");
+      updateAmmoDisplay();
+      gunRecoil = 1;
+      playMuzzleFlash();
+      playShotSound();
+      if (navigator.vibrate) navigator.vibrate(45);
+
+      if (gameMode === "drones") {
+        const target = getWorldTargetAtCrosshair();
+        if (!target) {
+          feedback.textContent = "MISS";
+          return;
+        }
+
+        shotsHit += 1;
+
+        if (target.type === "ammo") {
+          // Cancel any in-progress reload and refill the full magazine.
+          window.clearTimeout(reloadTimeout);
+          isReloading = false;
+          reloadButton.classList.remove("reloading");
+          reloadButton.textContent = "RELOAD";
+          ammo = magazineSize;
+          updateAmmoDisplay();
+          playPickupSound();
+          removeAmmoPickup(target.entity);
+          feedback.textContent = "AMMO REFILLED";
+          return;
+        }
+
+        if (target.type === "orb") {
+          const orb = target.entity;
+          orb.hp -= droneShotDamage;
+          showHitEffects(bossOrbMaxHp, true);
+          if (orb.hp <= 0) {
+            spawnExplosion(orb.group.position, 0.7);
+            playExplosionSound();
+            removeBossOrb(orb);
+            feedback.textContent = "ORB DESTROYED";
+          }
+          return;
+        }
+
+        const drone = target.entity;
+        drone.hp = Math.max(0, drone.hp - droneShotDamage);
+        drone.hitFlash = 0.14;
+        updateBossHealthBar(drone);
+        const killed = drone.hp === 0;
+        showHitEffects(droneShotDamage, killed);
+
+        if (killed) {
+          const points = drone.isBoss ? bossKillScore : droneKillScore;
+          feedback.textContent = drone.isBoss ? `BOSS DOWN +${points}` : `DRONE DOWN +${points}`;
+          playerScore += points;
+          droneKills += 1;
+          spawnExplosion(drone.group.position, drone.isBoss ? 2.2 : 1);
+          playExplosionSound();
+          // Every 4th killed drone drops an ammo pickup that refills the magazine.
+          if (droneKills % ammoDropEvery === 0) {
+            spawnAmmoPickup(drone.group.position);
+          }
+          removeDrone(drone);
+          updateMatchHud();
+          checkWaveComplete();
+        } else {
+          feedback.textContent = drone.isBoss ? `BOSS HP ${drone.hp}` : "HIT";
+          updateMatchHud();
+        }
+        return;
+      }
+
+      const result = getTargetAtCrosshair(currentPose);
+      feedback.textContent = result ?? "MISS";
+
+      if (result) {
+        shotsHit += 1;
+        showHitEffects(result === "HEADSHOT" ? headshotDamage : bodyDamage, result === "HEADSHOT");
+        if (socket && currentRoomCode && result) {
+          socket.emit("hit", { type: result });
+        } else if (result === "HEADSHOT") {
+          headshots += 1;
+          rivalHp = Math.max(0, rivalHp - headshotDamage);
+          playerScore += 2;
+        } else {
+          rivalHp = Math.max(0, rivalHp - bodyDamage);
+          playerScore += 1;
+        }
+
+        updateMatchHud();
+        if (rivalHp === 0) endMatch();
+      }
+    }
+
+    function reload() {
+      if (gameState !== "playing" || isReloading || ammo === magazineSize) return;
+
+      isReloading = true;
+      reloadButton.textContent = "RELOADING";
+      reloadButton.classList.add("reloading");
+      updateAmmoDisplay();
+
+      reloadTimeout = window.setTimeout(() => {
+        ammo = magazineSize;
+        isReloading = false;
+        reloadButton.textContent = "RELOAD";
+        reloadButton.classList.remove("reloading");
+        updateAmmoDisplay();
+      }, 1500);
+    }
+
+    const connections = [
+      [0, 1], [1, 3], [0, 2], [2, 4], [5, 6],
+      [5, 7], [7, 9], [6, 8], [8, 10], [5, 11],
+      [6, 12], [11, 12], [11, 13], [13, 15], [15, 17],
+      [15, 19], [15, 21], [17, 19], [12, 14], [14, 16],
+      [16, 18], [16, 20], [16, 22], [18, 20], [11, 23],
+      [12, 24], [23, 24], [23, 25], [25, 27], [27, 29],
+      [29, 31], [27, 31], [24, 26], [26, 28], [28, 30],
+      [30, 32], [28, 32]
+    ];
+
+    let poseLandmarker;
+    let cameraStream;
+    let facingMode = "environment";
+    let currentPose = null;
+    let currentPoseUpdatedAt = 0;
+    let cameraReady = false;
+    let lastDetectionTime = 0;
+    let animationFrame;
+
+    function setStatus(message) {
+      status.textContent = message;
+    }
+
+    function isMobileDevice() {
+      return navigator.userAgentData?.mobile ?? /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+    }
+
+    const cameraSelect = document.querySelector("#camera-select");
+    const externalCamera = /virtual|obs|droidcam|iriun|phone|windows virtual|epoccam/i;
+    let selectedCameraId = null;
+
+    // Desktop only: list cameras so the laptop webcam can be picked.
+    async function updateCameraList() {
+      const cameras = (await navigator.mediaDevices.enumerateDevices())
+        .filter((device) => device.kind === "videoinput");
+      const track = cameraStream?.getVideoTracks()[0];
+      cameraSelect.replaceChildren(...cameras.map((camera, i) =>
+        new Option(camera.label || `Camera ${i + 1}`, camera.deviceId,
+          false, camera.deviceId === track?.getSettings().deviceId)));
+      cameraSelect.hidden = cameras.length === 0;
+
+      // First run: if Chrome picked a phone or virtual camera, switch to a real one.
+      if (!selectedCameraId && track && externalCamera.test(track.label)) {
+        const builtIn = cameras.find((camera) => camera.label && !externalCamera.test(camera.label));
+        if (builtIn) {
+          selectedCameraId = builtIn.deviceId;
+          startCamera(facingMode);
+        }
+      }
+    }
+
+    cameraSelect.addEventListener("change", () => {
+      selectedCameraId = cameraSelect.value;
+      startCamera(facingMode);
+    });
+
+    async function startCamera(mode) {
+      cameraReady = false;
+      currentPose = null;
+      currentPoseUpdatedAt = 0;
+      updateAmmoDisplay();
+      if (cameraStream) {
+        cameraStream.getTracks().forEach((track) => track.stop());
+        cameraStream = null;
+      }
+      video.srcObject = null;
+
+      try {
+        const constraints = isMobileDevice()
+          ? {
+              audio: false,
+              video: { facingMode: { ideal: mode } }
+            }
+          : { video: selectedCameraId ? { deviceId: { exact: selectedCameraId } } : true, audio: false };
+        cameraStream = await navigator.mediaDevices.getUserMedia(constraints);
+        video.srcObject = cameraStream;
+        await video.play();
+        cameraReady = true;
+        facingMode = mode;
+        setStatus("Camera ready. Stand in view to aim.");
+        if (!isMobileDevice()) updateCameraList();
+        updateAmmoDisplay();
+      } catch (error) {
+        cameraReady = false;
+        updateAmmoDisplay();
+        console.error("Could not start camera:", error);
+        feedback.textContent = `FIRE disabled: camera unavailable (${error.name}).`;
+        setStatus(`Camera not started: ${error.message}`);
+      }
+    }
+
+    function resizeCanvas() {
+      const bounds = canvas.getBoundingClientRect();
+      const pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
+      canvas.width = Math.round(bounds.width * pixelRatio);
+      canvas.height = Math.round(bounds.height * pixelRatio);
+      context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    }
+
+    function coverTransform() {
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      // Match object-fit: cover by scaling to fill, then centering the cropped image.
+      const scale = Math.max(width / video.videoWidth, height / video.videoHeight);
+      const drawnWidth = video.videoWidth * scale;
+      const drawnHeight = video.videoHeight * scale;
+      return {
+        scale,
+        offsetX: (width - drawnWidth) / 2,
+        offsetY: (height - drawnHeight) / 2
+      };
+    }
+
+    function landmarkIsVisible(landmark) {
+      return (landmark.visibility ?? 1) > 0.35;
+    }
+
+    // Set to true to draw the green skeleton (useful for debugging detection).
+    const showSkeleton = false;
+
+    function drawPose(landmarks) {
+      context.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
+      if (!landmarks || !showSkeleton) return;
+
+      const { scale, offsetX, offsetY } = coverTransform();
+      const point = (landmark) => ({
+        x: landmark.x * video.videoWidth * scale + offsetX,
+        y: landmark.y * video.videoHeight * scale + offsetY
+      });
+
+      context.lineWidth = 3;
+      context.lineCap = "round";
+      context.strokeStyle = "#49f2a4";
+      context.fillStyle = "#c8ffe3";
+
+      for (const [startIndex, endIndex] of connections) {
+        const start = landmarks[startIndex];
+        const end = landmarks[endIndex];
+        if (!landmarkIsVisible(start) || !landmarkIsVisible(end)) continue;
+
+        const from = point(start);
+        const to = point(end);
+        context.beginPath();
+        context.moveTo(from.x, from.y);
+        context.lineTo(to.x, to.y);
+        context.stroke();
+      }
+
+      for (const landmark of landmarks) {
+        if (!landmarkIsVisible(landmark)) continue;
+        const position = point(landmark);
+        context.beginPath();
+        context.arc(position.x, position.y, 3, 0, Math.PI * 2);
+        context.fill();
+      }
+    }
+
+    function pointInPolygon(point, polygon) {
+      let inside = false;
+      for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+        const current = polygon[i];
+        const previous = polygon[j];
+        const crosses = (current.y > point.y) !== (previous.y > point.y)
+          && point.x < (previous.x - current.x) * (point.y - current.y)
+            / (previous.y - current.y) + current.x;
+        if (crosses) inside = !inside;
+      }
+      return inside;
+    }
+
+    function getTargetAtCrosshair(landmarks) {
+      if (performance.now() - currentPoseUpdatedAt > 300) return null;
+      // MediaPipe pose indices: nose 0, shoulders 11/12, hips 23/24.
+      if (!landmarks || !landmarkIsVisible(landmarks[0])
+        || !landmarkIsVisible(landmarks[11]) || !landmarkIsVisible(landmarks[12])) {
+        return null;
+      }
+
+      const { scale, offsetX, offsetY } = coverTransform();
+      const crosshairBounds = crosshair.getBoundingClientRect();
+      const canvasBounds = canvas.getBoundingClientRect();
+      const target = {
+        x: (crosshairBounds.left + crosshairBounds.width / 2 - canvasBounds.left - offsetX)
+          / (video.videoWidth * scale),
+        y: (crosshairBounds.top + crosshairBounds.height / 2 - canvasBounds.top - offsetY)
+          / (video.videoHeight * scale)
+      };
+
+      const nose = landmarks[0];
+      const leftShoulder = landmarks[11];
+      const rightShoulder = landmarks[12];
+      const shoulderWidth = Math.hypot(
+        rightShoulder.x - leftShoulder.x,
+        rightShoulder.y - leftShoulder.y
+      );
+      const headRadiusX = Math.max(shoulderWidth * 0.3, 0.035);
+      const headRadiusY = Math.max(shoulderWidth * 0.36, 0.045);
+      const isHeadshot = ((target.x - nose.x) / headRadiusX) ** 2
+        + ((target.y - (nose.y - headRadiusY * 0.25)) / headRadiusY) ** 2 <= 1;
+
+      if (isHeadshot) return "HEADSHOT";
+
+      const torso = [11, 12, 24, 23].map((index) => landmarks[index]);
+      return torso.every(landmarkIsVisible) && pointInPolygon(target, torso) ? "HIT" : null;
+    }
+
+    function renderFrame(now) {
+      if (gameMode === "drones") {
+        context.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
+        crosshair.classList.toggle("on-target", gameState === "playing" && getWorldTargetAtCrosshair() !== null);
+        animationFrame = requestAnimationFrame(renderFrame);
+        return;
+      }
+
+      if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA
+        && video.videoWidth && video.videoHeight) {
+        // Keep pose inference responsive on mobile instead of running on every display frame.
+        if (poseLandmarker && now - lastDetectionTime >= 50) {
+          try {
+            currentPose = poseLandmarker.detectForVideo(video, now).landmarks[0] ?? null;
+            currentPoseUpdatedAt = now;
+            lastDetectionTime = now;
+            setStatus(currentPose ? "Person detected. Aim at head or torso." : "No person detected.");
+          } catch (error) {
+            currentPose = null;
+            currentPoseUpdatedAt = 0;
+            setStatus(`Pose inference error: ${error.message}`);
+          }
+        }
+
+        drawPose(currentPose);
+        crosshair.classList.toggle("on-target", getTargetAtCrosshair(currentPose) !== null);
+      } else {
+        context.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
+        crosshair.classList.remove("on-target");
+      }
+
+      animationFrame = requestAnimationFrame(renderFrame);
+    }
+
+    calibrateButton.addEventListener("click", () => {
+      if (needsMotionPermission && !motionListening) {
+        enableMotionControls();
+        return;
+      }
+      if (calibrateMotionForward()) {
+        feedback.textContent = "CALIBRATED";
+      } else {
+        feedback.textContent = "MOVE PHONE FIRST";
+      }
+    });
+
+    flipButton.addEventListener("click", () => {
+      const nextMode = facingMode === "environment" ? "user" : "environment";
+      startCamera(nextMode);
+    });
+
+    cameraView.addEventListener("pointermove", (event) => {
+      if (!desktopTestMode || event.pointerType !== "mouse") return;
+
+      const bounds = canvas.getBoundingClientRect();
+      crosshair.style.left = `${event.clientX - bounds.left}px`;
+      crosshair.style.top = `${event.clientY - bounds.top}px`;
+    });
+
+    cameraView.addEventListener("click", (event) => {
+      if (!desktopTestMode || event.button !== 0 || event.target.closest("button, .game-overlay")) return;
+      fire();
+    });
+
+    createRoomButton.addEventListener("click", () => {
+      if (!socket) return;
+      lobbyMessage.textContent = "";
+      roomStatusMessage.textContent = "";
+      socket.emit("create-room", { name: playerNameInput.value }, (response) => {
+        if (!response?.ok) {
+          lobbyMessage.textContent = response?.error || "Could not create room.";
+          return;
+        }
+        currentRoomCode = response.code;
+        myPlayerId = response.playerId;
+        currentRoom = response.room;
+        startPing();
+        renderRoomLobby();
+      });
+    });
+
+    joinRoomButton.addEventListener("click", () => {
+      if (!socket) return;
+      lobbyMessage.textContent = "";
+      roomStatusMessage.textContent = "";
+      const code = roomCodeInput.value.trim().toUpperCase();
+      socket.emit("join-room", { code, name: playerNameInput.value }, (response) => {
+        if (!response?.ok) {
+          lobbyMessage.textContent = response?.error || "Could not join room.";
+          return;
+        }
+        currentRoomCode = response.code;
+        myPlayerId = response.playerId;
+        currentRoom = response.room;
+        startPing();
+        roomCodeInput.value = "";
+        renderRoomLobby();
+      });
+    });
+
+    roomCodeInput.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") joinRoomButton.click();
+    });
+
+    leaveRoomButton.addEventListener("click", () => {
+      stopPing();
+      if (socket) socket.emit("leave-room");
+      currentRoomCode = null;
+      currentRoom = null;
+      myPlayerId = null;
+      roomStatusMessage.textContent = "";
+      lobbyMessage.textContent = "";
+      renderRoomLobby();
+    });
+
+    youReadyButton.addEventListener("click", () => {
+      if (!socket || !currentRoomCode || gameState !== "lobby") return;
+      socket.emit("set-ready", { ready: !youAreReady });
+    });
+
+    soloDronesButton.addEventListener("click", () => {
+      if (socket && currentRoomCode) {
+        socket.emit("leave-room");
+        stopPing();
+        currentRoomCode = null;
+        currentRoom = null;
+        myPlayerId = null;
+        renderRoomLobby();
+      }
+      startDroneMode();
+    });
+
+    rematchButton.addEventListener("click", () => {
+      if (gameMode === "drones") {
+        startDroneMode();
+      } else if (rivalLeft) {
+        rivalLeft = false;
+        if (socket) socket.emit("leave-room");
+        stopPing();
+        currentRoomCode = null;
+        currentRoom = null;
+        myPlayerId = null;
+        returnToLobby();
+        lobbyMessage.textContent = "Opponent left the match.";
+      } else if (socket && currentRoomCode) {
+        socket.emit("rematch-request");
+      }
+    });
+    fireButton.addEventListener("click", fire);
+    reloadButton.addEventListener("click", reload);
+
+    window.addEventListener("resize", () => {
+      resizeCanvas();
+      resizeWorld();
+      resizeGun();
+    });
+    resizeCanvas();
+    resizeWorld();
+    resizeGun();
+    updateReadyButtons();
+    updateAmmoDisplay();
+    requestAnimationFrame(renderWorld);
+    requestAnimationFrame(renderGun);
+    animationFrame = requestAnimationFrame(renderFrame);
+
+    async function initializePoseDetection() {
+      try {
+        const vision = await FilesetResolver.forVisionTasks(
+          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+        );
+        poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task"
+          },
+          runningMode: "VIDEO",
+          numPoses: 1
+        });
+        if (cameraStream) setStatus("Pose detection ready.");
+      } catch (error) {
+        console.error("Could not load pose detection:", error);
+        setStatus(`Pose model error: ${error.message}`);
+      }
+    }
+
+    startCamera(facingMode);
+    initializePoseDetection();
+  </script>
+</body>
+</html>

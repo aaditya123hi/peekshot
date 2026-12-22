@@ -1,0 +1,17 @@
+{
+  "name": "peekshot",
+  "version": "1.0.0",
+  "description": "PeekShot AR shooter with solo Drone Mode and Socket.IO room lobby",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.4"
+  }
+}

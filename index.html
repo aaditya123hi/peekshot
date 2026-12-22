@@ -2590,8 +2590,23 @@
 
       if (isHeadshot) return "HEADSHOT";
 
-      const torso = [11, 12, 24, 23].map((index) => landmarks[index]);
-      return torso.every(landmarkIsVisible) && pointInPolygon(target, torso) ? "HIT" : null;
+      // Body hit area. Use the real hips when both are visible. At a laptop the hips are
+      // usually out of frame, so estimate the torso as a box below the shoulders instead.
+      let torso = [11, 12, 24, 23].map((index) => landmarks[index]);
+      if (!torso.every(landmarkIsVisible)) {
+        const widthPx = Math.hypot(
+          (rightShoulder.x - leftShoulder.x) * video.videoWidth,
+          (rightShoulder.y - leftShoulder.y) * video.videoHeight
+        );
+        const drop = (widthPx * 1.5) / video.videoHeight;
+        torso = [
+          leftShoulder,
+          rightShoulder,
+          { x: rightShoulder.x, y: rightShoulder.y + drop },
+          { x: leftShoulder.x, y: leftShoulder.y + drop }
+        ];
+      }
+      return pointInPolygon(target, torso) ? "HIT" : null;
     }
 
     function renderFrame(now) {

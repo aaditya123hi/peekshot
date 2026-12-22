@@ -6,10 +6,17 @@ A browser AR shooter where **your camera is the game screen**. Fight drone waves
 
 > The live site runs on a free Render plan, so it sleeps when nobody is using it. The first load can take 30-60 seconds. After that it is fast.
 
-<!-- Add screenshots here once you have them, for example:
-![Solo drone mode](docs/drones.png)
-![1v1 match](docs/match.png)
--->
+## Screenshots
+
+Solo Drone Mode on a phone (landscape):
+
+**Aiming at a drone.** The red arrow on the left edge points to another drone off-screen.
+
+![Aiming at a drone in Solo Drone Mode](docs/drone-aim.jpg)
+
+**Hit feedback.** A 25 damage popup and a drone kill (+10 score).
+
+![Hit feedback and drone down popup](docs/hit-feedback.jpg)
 
 ## Game modes
 
